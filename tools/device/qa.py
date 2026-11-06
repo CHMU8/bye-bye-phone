@@ -17,7 +17,7 @@ def rpc(serial,method,data=None):
     deadline=time.monotonic()+15
     while time.monotonic()<deadline:
         result=subprocess.run([ADB,'-s',serial,'exec-out','run-as',APP,'cat',path],capture_output=True,text=True,timeout=10)
-        if result.returncode==0:
+        if result.returncode==0 and result.stdout.lstrip().startswith('{'):
             response=json.loads(result.stdout)
             if response.get('debugRequestId')!=correlation:raise RuntimeError('Uncorrelated debug response')
             adb(serial,'shell','run-as',APP,'rm',path)
