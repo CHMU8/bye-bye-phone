@@ -2,7 +2,7 @@
 
 本机娱乐使用与学习交替管理。每段受管应用共享 20 分钟实际使用额度，到额进入三科共 6 题的练习；每次答错追加 2 题，必须订正原题；达到 100 题立即休息 60 分钟。完整通过或休息到期后恢复一段额度。普通锁屏只暂停娱乐计量。
 
-当前交付是 Android 原生开发验证工程、共享页面和本机预览，不是可公开发布的三端产品。Android 原生调试 APK 可以安装。uni-app x 的 HBuilderX 整包编译、iOS 与 HarmonyOS 原生协调器、正式内容审校和品牌真机兼容验收仍待完成。
+当前交付是 0.2.0-preview Android 原生内测应用、共享页面和本机预览。春日绿界面覆盖首页、练习、休息、家长中心和本机记录，提供可安装的调试 APK。三端正式发布条件仍未完成。uni-app x 的 HBuilderX 整包编译、iOS 与 HarmonyOS 原生协调器、正式内容审校和品牌真机兼容验收仍待完成。
 
 ## 工程组成
 
@@ -11,7 +11,7 @@
 | `app/` | uni-app x 页面、家长入口和 UTS 原生桥接 |
 | `native/android/core/` | Kotlin 判题、SQLite 事务、规则状态机、家长验证、幂等与策略操作日志 |
 | `native/android/guard/` | UsageEvents 计量、前台服务、无障碍遮罩、Android Keystore 存储 |
-| `native/android/harness/` | 独立原生开发验证 App，正式发布构建被阻止 |
+| `native/android/harness/` | 可安装的原生界面内测 App，正式发布构建被阻止 |
 | `native/android/test-target/` | 不访问网络或个人数据的计时测试甲、乙 |
 | `native/android/preview-server/` | 本机 JVM 内核服务，系统管控明确标为模拟 |
 | `preview/` | 直接加载同一份共享页面的 Vue 开发预览 |
@@ -85,5 +85,7 @@ python3 tools/device/emulator_regression.py --serial emulator-5556
 - 内容工具已具备结构校验和签名/篡改检测，当前 App 使用内置开发题库；正式下载、激活、回滚和内容审校仍未完成。
 
 已通过 Android 13、16 模拟器各 22 项回归，以及 vivo Android 16 真机 13 项短时检查。真机阈值为明确标识的测试注入，完整自然到额和长时兼容验收仍待完成。
+
+0.2.0-preview 新界面已通过 Android 13、16 各 18 项 UI 交互和 22 项设备回归，另有首次配置、浏览器与大字号检查。设计参考与四页实际截图见 [春日绿界面](docs/design/README.md)。
 
 详细证据与剩余工作见 [开发验证报告](docs/开发验证报告.md)。需求基线见 [设计文档入口](docs/README.md)。

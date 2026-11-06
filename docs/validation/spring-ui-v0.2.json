@@ -1,0 +1,497 @@
+{
+  "date": "2026-11-06",
+  "version": "0.2.0-preview",
+  "apk": {
+    "sha256": "04db205c910d06cc378424f2f9501b1a356fde65c6ae75c51031990952397da0",
+    "bytes": 3016654,
+    "kind": "native Android debug preview"
+  },
+  "ruleContractChanged": false,
+  "ui": {
+    "android13": {
+      "device": "Android emulator",
+      "api": "33",
+      "cases": [
+        {
+          "case": "parent_save_action_visible",
+          "passed": true
+        },
+        {
+          "case": "grade_selection_saved_through_parent_ui",
+          "passed": true
+        },
+        {
+          "case": "settings_can_be_restored_through_ui",
+          "passed": true
+        },
+        {
+          "case": "wrong_parent_password_does_not_start_control",
+          "passed": true
+        },
+        {
+          "case": "parent_start_action_reaches_native_coordinator",
+          "passed": true
+        },
+        {
+          "case": "threshold_opens_quiz_page",
+          "passed": true,
+          "threshold": "debug injection"
+        },
+        {
+          "case": "wrong_choice_shows_explanation_and_adds_two",
+          "passed": true
+        },
+        {
+          "case": "explanation_returns_to_original_question",
+          "passed": true
+        },
+        {
+          "case": "new_question_resets_scroll_to_prompt",
+          "passed": true
+        },
+        {
+          "case": "text_draft_survives_snapshot_refresh",
+          "passed": true
+        },
+        {
+          "case": "math_text_submitted_through_ui",
+          "passed": true
+        },
+        {
+          "case": "completed_paper_returns_home_with_new_budget",
+          "passed": true,
+          "remainingAnswers": "fixture RPC"
+        },
+        {
+          "case": "cancel_rest_keeps_current_paper",
+          "passed": true
+        },
+        {
+          "case": "rest_confirmation_reaches_native_state",
+          "passed": true
+        },
+        {
+          "case": "parent_release_works_from_rest_page",
+          "passed": true
+        },
+        {
+          "case": "history_requires_parent_verification_and_shows_actual_records",
+          "passed": true
+        },
+        {
+          "case": "leaving_history_requires_fresh_parent_verification",
+          "passed": true
+        },
+        {
+          "case": "parent_end_clears_control_from_ui",
+          "passed": true
+        }
+      ]
+    },
+    "android16": {
+      "device": "Android emulator",
+      "api": "36",
+      "cases": [
+        {
+          "case": "parent_save_action_visible",
+          "passed": true
+        },
+        {
+          "case": "grade_selection_saved_through_parent_ui",
+          "passed": true
+        },
+        {
+          "case": "settings_can_be_restored_through_ui",
+          "passed": true
+        },
+        {
+          "case": "wrong_parent_password_does_not_start_control",
+          "passed": true
+        },
+        {
+          "case": "parent_start_action_reaches_native_coordinator",
+          "passed": true
+        },
+        {
+          "case": "threshold_opens_quiz_page",
+          "passed": true,
+          "threshold": "debug injection"
+        },
+        {
+          "case": "wrong_choice_shows_explanation_and_adds_two",
+          "passed": true
+        },
+        {
+          "case": "explanation_returns_to_original_question",
+          "passed": true
+        },
+        {
+          "case": "new_question_resets_scroll_to_prompt",
+          "passed": true
+        },
+        {
+          "case": "text_draft_survives_snapshot_refresh",
+          "passed": true
+        },
+        {
+          "case": "math_text_submitted_through_ui",
+          "passed": true
+        },
+        {
+          "case": "completed_paper_returns_home_with_new_budget",
+          "passed": true,
+          "remainingAnswers": "fixture RPC"
+        },
+        {
+          "case": "cancel_rest_keeps_current_paper",
+          "passed": true
+        },
+        {
+          "case": "rest_confirmation_reaches_native_state",
+          "passed": true
+        },
+        {
+          "case": "parent_release_works_from_rest_page",
+          "passed": true
+        },
+        {
+          "case": "history_requires_parent_verification_and_shows_actual_records",
+          "passed": true
+        },
+        {
+          "case": "leaving_history_requires_fresh_parent_verification",
+          "passed": true
+        },
+        {
+          "case": "parent_end_clears_control_from_ui",
+          "passed": true
+        }
+      ]
+    }
+  },
+  "control": {
+    "android13": {
+      "platform": "Android emulator",
+      "api": "33",
+      "thresholdSource": "debug injection except separately recorded natural metering run",
+      "cases": [
+        {
+          "case": "selected_apps_share_usage_budget",
+          "passed": true,
+          "first": 4,
+          "second": 10
+        },
+        {
+          "case": "screen_lock_pauses_only",
+          "passed": true,
+          "before": 12,
+          "after": 12
+        },
+        {
+          "case": "unselected_app_not_metered",
+          "passed": true,
+          "before": 12,
+          "after": 12
+        },
+        {
+          "case": "force_stop_reopen_keeps_cycle_and_usage",
+          "passed": true,
+          "phase": "PLAYING",
+          "before": 12,
+          "after": 12
+        },
+        {
+          "case": "force_stop_loss_of_accessibility_is_disclosed",
+          "passed": true,
+          "missingPermissions": [
+            "accessibility_service"
+          ]
+        },
+        {
+          "case": "usage_permission_revocation_visible",
+          "passed": true,
+          "health": "UNAVAILABLE",
+          "restriction": "unknown"
+        },
+        {
+          "case": "usage_permission_restore_preserves_budget",
+          "passed": true,
+          "health": "ACTIVE"
+        },
+        {
+          "case": "selected_one_restricted_after_injected_threshold",
+          "passed": true,
+          "simulation": true
+        },
+        {
+          "case": "selected_two_restricted_after_injected_threshold",
+          "passed": true,
+          "simulation": true
+        },
+        {
+          "case": "launcher_remains_available",
+          "passed": true
+        },
+        {
+          "case": "each_wrong_submission_adds_two_and_preserves_focus",
+          "passed": true,
+          "first": 8,
+          "second": 10
+        },
+        {
+          "case": "correcting_original_advances_focus",
+          "passed": true
+        },
+        {
+          "case": "complete_paper_grants_one_new_cycle",
+          "passed": true,
+          "phase": "PLAYING",
+          "used": 0
+        },
+        {
+          "case": "rest_counts_elapsed_time_without_screen_lock",
+          "passed": true,
+          "before": 3600,
+          "after": 3596
+        },
+        {
+          "case": "accessibility_revocation_visible",
+          "passed": true
+        },
+        {
+          "case": "restriction_returns_after_accessibility_restore",
+          "passed": true
+        },
+        {
+          "case": "parent_can_release_rest",
+          "passed": true
+        },
+        {
+          "case": "47_errors_stop_immediately_at_100_questions",
+          "passed": true,
+          "questionCount": 100,
+          "phase": "RESTING"
+        },
+        {
+          "case": "reboot_during_rest_requires_parent_time_recovery",
+          "passed": true,
+          "phase": "RESTING",
+          "hold": "CLOCK_UNTRUSTED"
+        },
+        {
+          "case": "parent_recovers_rest_after_reboot",
+          "passed": true
+        },
+        {
+          "case": "end_control_clears_session",
+          "passed": true
+        },
+        {
+          "case": "end_control_removes_overlay",
+          "passed": true
+        }
+      ]
+    },
+    "android16": {
+      "platform": "Android emulator",
+      "api": "36",
+      "thresholdSource": "debug injection except separately recorded natural metering run",
+      "cases": [
+        {
+          "case": "selected_apps_share_usage_budget",
+          "passed": true,
+          "first": 4,
+          "second": 10
+        },
+        {
+          "case": "screen_lock_pauses_only",
+          "passed": true,
+          "before": 11,
+          "after": 11
+        },
+        {
+          "case": "unselected_app_not_metered",
+          "passed": true,
+          "before": 11,
+          "after": 11
+        },
+        {
+          "case": "force_stop_reopen_keeps_cycle_and_usage",
+          "passed": true,
+          "phase": "PLAYING",
+          "before": 11,
+          "after": 11
+        },
+        {
+          "case": "force_stop_loss_of_accessibility_is_disclosed",
+          "passed": true,
+          "missingPermissions": [
+            "accessibility_service"
+          ]
+        },
+        {
+          "case": "usage_permission_revocation_visible",
+          "passed": true,
+          "health": "UNAVAILABLE",
+          "restriction": "unknown"
+        },
+        {
+          "case": "usage_permission_restore_preserves_budget",
+          "passed": true,
+          "health": "ACTIVE"
+        },
+        {
+          "case": "selected_one_restricted_after_injected_threshold",
+          "passed": true,
+          "simulation": true
+        },
+        {
+          "case": "selected_two_restricted_after_injected_threshold",
+          "passed": true,
+          "simulation": true
+        },
+        {
+          "case": "launcher_remains_available",
+          "passed": true
+        },
+        {
+          "case": "each_wrong_submission_adds_two_and_preserves_focus",
+          "passed": true,
+          "first": 8,
+          "second": 10
+        },
+        {
+          "case": "correcting_original_advances_focus",
+          "passed": true
+        },
+        {
+          "case": "complete_paper_grants_one_new_cycle",
+          "passed": true,
+          "phase": "PLAYING",
+          "used": 0
+        },
+        {
+          "case": "rest_counts_elapsed_time_without_screen_lock",
+          "passed": true,
+          "before": 3600,
+          "after": 3596
+        },
+        {
+          "case": "accessibility_revocation_visible",
+          "passed": true
+        },
+        {
+          "case": "restriction_returns_after_accessibility_restore",
+          "passed": true
+        },
+        {
+          "case": "parent_can_release_rest",
+          "passed": true
+        },
+        {
+          "case": "47_errors_stop_immediately_at_100_questions",
+          "passed": true,
+          "questionCount": 100,
+          "phase": "RESTING"
+        },
+        {
+          "case": "reboot_during_rest_requires_parent_time_recovery",
+          "passed": true,
+          "phase": "RESTING",
+          "hold": "CLOCK_UNTRUSTED"
+        },
+        {
+          "case": "parent_recovers_rest_after_reboot",
+          "passed": true
+        },
+        {
+          "case": "end_control_clears_session",
+          "passed": true
+        },
+        {
+          "case": "end_control_removes_overlay",
+          "passed": true
+        }
+      ]
+    }
+  },
+  "browser": {
+    "type": "browser preview with simulated device policy",
+    "cases": [
+      {
+        "case": "first_parent_setup_and_recovery_acknowledgement",
+        "passed": true
+      },
+      {
+        "case": "application_selection_and_configuration_save",
+        "passed": true
+      },
+      {
+        "case": "wrong_answer_correction_and_eight_question_completion",
+        "passed": true
+      },
+      {
+        "case": "rest_confirmation_cancel_and_start",
+        "passed": true
+      },
+      {
+        "case": "parent_release_returns_to_home",
+        "passed": true
+      },
+      {
+        "case": "history_protected_and_matches_completed_paper",
+        "passed": true
+      },
+      {
+        "case": "fresh_load_start_and_end_return_home_without_errors",
+        "passed": true
+      },
+      {
+        "case": "320px_layout_no_horizontal_overflow_or_broken_images",
+        "passed": true
+      }
+    ],
+    "compact": {
+      "width": 320,
+      "overflow": false,
+      "brokenImages": false
+    }
+  },
+  "firstSetup": {
+    "platform": "Android13 emulator",
+    "firstSetupThroughUi": true,
+    "recoveryCodeRedactedByDebugInspector": true,
+    "selectedApplicationCount": 2,
+    "sessionStarted": false
+  },
+  "readability": {
+    "logicalWidthDp": 360,
+    "fontScale": 1.3,
+    "saveActionVisibleAndEnabled": true,
+    "saveBounds": [
+      60,
+      2115,
+      1020,
+      2286
+    ],
+    "screenWidthPx": 1080
+  },
+  "lint": {
+    "guard": {
+      "Error": 0,
+      "Fatal": 0,
+      "Warning": 16
+    },
+    "harness": {
+      "Error": 0,
+      "Fatal": 0,
+      "Warning": 3
+    }
+  },
+  "notCovered": [
+    "HBuilderX UTS product package",
+    "physical-device retest of 0.2.0 UI",
+    "iOS and HarmonyOS native integration",
+    "full-duration physical-device thresholds and rests"
+  ]
+}

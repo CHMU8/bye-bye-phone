@@ -4,7 +4,7 @@
 
 - core 包含业务规则、SQLite 事务、家长验证和策略操作日志。
 - guard 提供 Android 13 及以上的计量、授权和限制适配。
-- harness 是开发用原生验证入口，不是正式产品发行包。
+- harness 提供可安装的春日绿原生界面内测包；正式发布构建仍受发布门槛限制。
 - preview-server 仅在本机运行，用于共享页面和规则联调，不执行设备管控。
 
 构建要求 JDK 17、Android SDK 36 和 Build Tools 35.0.0。机器路径放入不提交的 local.properties。

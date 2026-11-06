@@ -3,5 +3,5 @@ import { callNative } from '@/uni_modules/device-guard'
 export default { onLaunch() {}, onShow() { callNative('{"method":"reconcile","input":{}}', (_response: string) => {}) }, onHide() {} }
 </script>
 <style>
-page { background-color: #F5F6EE; color: #243F34; }
+page { background-color: #F6F8F5; color: #1C2B20; }
 </style>

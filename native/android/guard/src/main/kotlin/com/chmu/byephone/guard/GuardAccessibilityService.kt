@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Typeface
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Handler
@@ -13,6 +14,9 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.View
+import android.widget.FrameLayout
+import com.chmu.byephone.guard.ui.*
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -61,13 +65,26 @@ class GuardAccessibilityService:AccessibilityService() {
         } catch(_:Exception) { false }
         if(!blocked) { dismiss(); return }
         if(overlay!=null) return
-        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; setPadding(64,64,64,64); setBackgroundColor(Color.rgb(246,248,238)) }
-        box.addView(TextView(this).apply { text=getString(resources.getIdentifier("guard_overlay_title","string",packageName)); textSize=26f; setTextColor(Color.rgb(37,70,55)); gravity=Gravity.CENTER })
-        box.addView(TextView(this).apply { text=getString(resources.getIdentifier("guard_overlay_body","string",packageName)); textSize=17f; gravity=Gravity.CENTER; setPadding(0,40,0,40) })
-        box.addView(Button(this).apply { text=getString(resources.getIdentifier("guard_overlay_open","string",packageName)); setOnClickListener {
-            dismiss(); this@GuardAccessibilityService.foreground=packageName
-            packageManager.getLaunchIntentForPackage(packageName)?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP); startActivity(it) }
-        } })
+        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; setPadding(px(28),px(40),px(28),px(40)); setBackgroundColor(Spring.background) }
+        val emblem=FrameLayout(this).apply { background=Spring.rounded(Spring.greenLight,px(48).toFloat()) }
+        emblem.addView(SpringIcon(this,"leaf",Spring.green),FrameLayout.LayoutParams(px(48),px(48),Gravity.CENTER))
+        box.addView(emblem,LinearLayout.LayoutParams(px(96),px(96)))
+        fun space(n:Int){box.addView(View(this),LinearLayout.LayoutParams(1,px(n)))}
+        space(26)
+        box.addView(TextView(this).apply { text="停一停，\n让注意力回来";textSize=29f;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);setTextColor(Spring.ink);gravity=Gravity.CENTER;includeFontPadding=false;setLineSpacing(px(6).toFloat(),1f) })
+        space(16)
+        box.addView(TextView(this).apply { text="打开不玩手机，继续练习、查看休息进度，\n或由家长帮忙处理。";textSize=14f;setTextColor(Spring.secondary);gravity=Gravity.CENTER;setLineSpacing(px(5).toFloat(),1f) })
+        space(32)
+        box.addView(Button(this).apply {
+            text=getString(resources.getIdentifier("guard_overlay_open","string",packageName));textSize=16f;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);isAllCaps=false
+            setTextColor(Spring.white);background=Spring.ripple(Spring.green,px(27).toFloat());stateListAnimator=null;minHeight=px(54);setPadding(px(16),px(14),px(16),px(14))
+            setOnClickListener {
+                dismiss();this@GuardAccessibilityService.foreground=packageName
+                packageManager.getLaunchIntentForPackage(packageName)?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP);startActivity(it) }
+            }
+        },LinearLayout.LayoutParams(-1,-2))
+        space(20)
+        box.addView(TextView(this).apply { text="电话与必要功能不受影响";textSize=12f;setTextColor(Spring.secondary);gravity=Gravity.CENTER })
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.OPAQUE)
         try { getSystemService(WindowManager::class.java).addView(box,params); overlay=box; overlayVisible=true } catch(_:Exception) { overlayFailure=true }

@@ -1,1 +1,1 @@
-{"id":"device-guard","displayName":"本机原生管控协调器","version":"0.1.0","description":"原生状态事务、计量、判题和家长操作","uni_modules":{"dependencies":[]}}
+{"id":"device-guard","displayName":"本机原生管控协调器","version":"0.2.0-preview","description":"原生状态事务、计量、判题和家长操作","uni_modules":{"dependencies":[]}}

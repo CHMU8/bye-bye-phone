@@ -21,6 +21,7 @@ class DebugRpcReceiver:BroadcastReceiver() {
                 val method=request.getString("method")
                 val input=request.optJSONObject("input") ?: JSONObject()
                 when(method) {
+                    "getUiForTesting" -> UiInspector.snapshot()
                     "registerTestTargets" -> obj("code" to "OK","result" to obj("selectionId" to r.core.registerSelection("android",listOf("com.chmu.byephone.testtarget.one","com.chmu.byephone.testtarget.two"))))
                     "simulateThresholdForRules" -> {
                         val snapshot=r.core.snapshot()
