@@ -1,0 +1,693 @@
+{
+  "schemaVersion": 1,
+  "ruleVersion": "1.0.0",
+  "scopeNote": "状态向量中的 TRUSTED_GRADE 是原生判题后的内部事件，不是允许 UI 直接提交正确与否。向量是待实现的验收规范，不表示三端已通过测试。",
+  "stateVectors": [
+    {
+      "id": "V01",
+      "description": "六题全对只发放一段额度",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "correct": 0,
+        "focus": "q1",
+        "questionState": "PENDING"
+      },
+      "events": [
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q1",
+          "result": "CORRECT",
+          "requestId": "v01-1"
+        },
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q2",
+          "result": "CORRECT",
+          "requestId": "v01-2"
+        },
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q3",
+          "result": "CORRECT",
+          "requestId": "v01-3"
+        },
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q4",
+          "result": "CORRECT",
+          "requestId": "v01-4"
+        },
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q5",
+          "result": "CORRECT",
+          "requestId": "v01-5"
+        },
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q6",
+          "result": "CORRECT",
+          "requestId": "v01-6"
+        }
+      ],
+      "expected": {
+        "phase": "ARMING_PLAY",
+        "total": 6,
+        "correct": 6,
+        "newGrantCount": 1,
+        "newBudgetSeconds": 1200
+      }
+    },
+    {
+      "id": "V02",
+      "description": "第一次错误追加两题",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "correct": 0,
+        "focus": "q1",
+        "questionState": "PENDING"
+      },
+      "events": [
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q1",
+          "result": "INCORRECT",
+          "requestId": "v02-1"
+        }
+      ],
+      "expected": {
+        "phase": "EXAM",
+        "total": 8,
+        "incorrect": 1,
+        "questionState": "EXPLANATION"
+      }
+    },
+    {
+      "id": "V03",
+      "description": "原题重复订正错误继续追加",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "correct": 0,
+        "focus": "q1",
+        "questionState": "PENDING"
+      },
+      "events": [
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q1",
+          "result": "INCORRECT",
+          "requestId": "v03-1"
+        },
+        {
+          "type": "CLOSE_EXPLANATION",
+          "instance": "q1"
+        },
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q1",
+          "result": "INCORRECT",
+          "requestId": "v03-2"
+        }
+      ],
+      "expected": {
+        "phase": "EXAM",
+        "total": 10,
+        "incorrect": 2,
+        "questionState": "EXPLANATION"
+      }
+    },
+    {
+      "id": "V04",
+      "description": "同一提交重试不再次加题",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "correct": 0,
+        "focus": "q1",
+        "questionState": "PENDING"
+      },
+      "events": [
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q1",
+          "result": "INCORRECT",
+          "requestId": "v04-1"
+        },
+        {
+          "type": "TRUSTED_GRADE",
+          "instance": "q1",
+          "result": "INCORRECT",
+          "requestId": "v04-1"
+        }
+      ],
+      "expected": {
+        "phase": "EXAM",
+        "total": 8,
+        "incorrect": 1,
+        "attemptCount": 1
+      }
+    },
+    {
+      "id": "V05",
+      "description": "第47次错误立即封顶休息",
+      "initial": {
+        "phase": "EXAM",
+        "total": 98,
+        "incorrect": 46,
+        "questionState": "CORRECTION_REQUIRED"
+      },
+      "events": [
+        {
+          "type": "TRUSTED_GRADE",
+          "result": "INCORRECT",
+          "requestId": "v05-1"
+        }
+      ],
+      "expected": {
+        "phase": "RESTING",
+        "total": 100,
+        "incorrect": 47,
+        "restSeconds": 3600,
+        "paperStatus": "CAPPED"
+      }
+    },
+    {
+      "id": "V06",
+      "description": "普通锁屏保留试卷",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "correct": 0,
+        "focus": "q1",
+        "questionState": "PENDING"
+      },
+      "events": [
+        {
+          "type": "SCREEN_LOCK"
+        }
+      ],
+      "expected": {
+        "phase": "EXAM",
+        "total": 6,
+        "newRestCount": 0
+      }
+    },
+    {
+      "id": "V07",
+      "description": "普通锁屏暂停娱乐使用量",
+      "initial": {
+        "phase": "PLAYING",
+        "usedSeconds": 300
+      },
+      "events": [
+        {
+          "type": "SCREEN_LOCK"
+        },
+        {
+          "type": "ELAPSED",
+          "seconds": 3600,
+          "deviceLocked": true
+        }
+      ],
+      "expected": {
+        "phase": "PLAYING",
+        "usedSeconds": 300,
+        "newRestCount": 0
+      }
+    },
+    {
+      "id": "V08",
+      "description": "休息3599秒尚未到期",
+      "initial": {
+        "phase": "RESTING",
+        "restId": "r8",
+        "bootId": "b1",
+        "startMonotonicMs": 1000
+      },
+      "events": [
+        {
+          "type": "RECONCILE",
+          "bootId": "b1",
+          "monotonicMs": 3600000
+        }
+      ],
+      "expected": {
+        "phase": "RESTING",
+        "restRemainingSeconds": 1,
+        "newGrantCount": 0
+      }
+    },
+    {
+      "id": "V09",
+      "description": "休息满3600秒直接恢复额度",
+      "initial": {
+        "phase": "RESTING",
+        "restId": "r9",
+        "bootId": "b1",
+        "startMonotonicMs": 1000
+      },
+      "events": [
+        {
+          "type": "RECONCILE",
+          "bootId": "b1",
+          "monotonicMs": 3601000
+        }
+      ],
+      "expected": {
+        "phase": "ARMING_PLAY",
+        "newGrantCount": 1,
+        "newBudgetSeconds": 1200,
+        "requiresOldPaper": false,
+        "requiresImmediateNewPaper": false
+      }
+    },
+    {
+      "id": "V10",
+      "description": "同一休息重复到期只发一次",
+      "initial": {
+        "phase": "RESTING",
+        "restId": "r10",
+        "bootId": "b1",
+        "startMonotonicMs": 1000
+      },
+      "events": [
+        {
+          "type": "REST_EXPIRED",
+          "restId": "r10"
+        },
+        {
+          "type": "REST_EXPIRED",
+          "restId": "r10"
+        }
+      ],
+      "expected": {
+        "phase": "ARMING_PLAY",
+        "newGrantCount": 1
+      }
+    },
+    {
+      "id": "V11",
+      "description": "午夜不重置额度",
+      "initial": {
+        "phase": "PLAYING",
+        "usedSeconds": 900
+      },
+      "events": [
+        {
+          "type": "LOCAL_MIDNIGHT"
+        }
+      ],
+      "expected": {
+        "phase": "PLAYING",
+        "usedSeconds": 900,
+        "newGrantCount": 0
+      }
+    },
+    {
+      "id": "V12",
+      "description": "旧监控代次不能耗尽新周期",
+      "initial": {
+        "phase": "PLAYING",
+        "generation": 3,
+        "usedSeconds": 0
+      },
+      "events": [
+        {
+          "type": "USAGE_THRESHOLD_REACHED",
+          "generation": 2
+        }
+      ],
+      "expected": {
+        "phase": "PLAYING",
+        "usedSeconds": 0,
+        "newPaperCount": 0,
+        "eventOutcome": "STALE"
+      }
+    },
+    {
+      "id": "V13",
+      "description": "主动休息重复请求不改锚点",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "correct": 0,
+        "focus": "q1",
+        "questionState": "PENDING"
+      },
+      "events": [
+        {
+          "type": "REQUEST_REST",
+          "requestId": "v13-1",
+          "monotonicMs": 1000
+        },
+        {
+          "type": "REQUEST_REST",
+          "requestId": "v13-1",
+          "monotonicMs": 100000
+        }
+      ],
+      "expected": {
+        "phase": "RESTING",
+        "restStartMonotonicMs": 1000,
+        "newRestCount": 1
+      }
+    },
+    {
+      "id": "V14",
+      "description": "缺少家长票据不得放行",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "correct": 0,
+        "focus": "q1",
+        "questionState": "PENDING"
+      },
+      "events": [
+        {
+          "type": "PARENT_RELEASE",
+          "authorizationTicket": null
+        }
+      ],
+      "expected": {
+        "phase": "EXAM",
+        "newGrantCount": 0,
+        "error": "PARENT_AUTH_REQUIRED"
+      }
+    },
+    {
+      "id": "V15",
+      "description": "内容不足不提交半次处罚",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "correct": 0,
+        "focus": "q1",
+        "questionState": "PENDING"
+      },
+      "events": [
+        {
+          "type": "SUBMIT_WITH_CONTENT_FAILURE",
+          "availableExtraCount": 1
+        }
+      ],
+      "expected": {
+        "phase": "EXAM",
+        "total": 6,
+        "incorrect": 0,
+        "error": "CONTENT_UNAVAILABLE"
+      }
+    },
+    {
+      "id": "V16",
+      "description": "每日已使用80分钟仍按循环发放",
+      "initial": {
+        "phase": "EXAM",
+        "total": 6,
+        "correct": 5,
+        "todayUsedSeconds": 4800
+      },
+      "events": [
+        {
+          "type": "TRUSTED_GRADE",
+          "result": "CORRECT",
+          "requestId": "v16-1"
+        }
+      ],
+      "expected": {
+        "phase": "ARMING_PLAY",
+        "newGrantCount": 1,
+        "dailyLimitApplied": false
+      }
+    },
+    {
+      "id": "V17",
+      "description": "解析未关闭不接受新提交",
+      "initial": {
+        "phase": "EXAM",
+        "total": 8,
+        "incorrect": 1,
+        "questionState": "EXPLANATION"
+      },
+      "events": [
+        {
+          "type": "SUBMIT_ANSWER",
+          "requestId": "v17-1"
+        }
+      ],
+      "expected": {
+        "phase": "EXAM",
+        "total": 8,
+        "incorrect": 1,
+        "error": "INVALID_PHASE"
+      }
+    },
+    {
+      "id": "V18",
+      "description": "策略清理失败不能显示已结束",
+      "initial": {
+        "phase": "STOPPING"
+      },
+      "events": [
+        {
+          "type": "POLICY_CLEAR_FAILED"
+        }
+      ],
+      "expected": {
+        "phase": "STOPPING",
+        "error": "POLICY_CLEANUP_PENDING"
+      }
+    },
+    {
+      "id": "V19",
+      "description": "重启后时间不可确认不自动送额度",
+      "initial": {
+        "phase": "RESTING",
+        "restId": "r19",
+        "bootId": "b1",
+        "startMonotonicMs": 1000
+      },
+      "events": [
+        {
+          "type": "RECONCILE",
+          "bootId": "b2",
+          "monotonicMs": 5000,
+          "trustedElapsedUnavailable": true
+        }
+      ],
+      "expected": {
+        "phase": "RESTING",
+        "runtimeHold": "CLOCK_UNTRUSTED",
+        "newGrantCount": 0
+      }
+    },
+    {
+      "id": "V20",
+      "description": "系统监控尚未建立不能解除限制",
+      "initial": {
+        "phase": "ARMING_PLAY"
+      },
+      "events": [
+        {
+          "type": "MONITOR_REGISTRATION_FAILED"
+        }
+      ],
+      "expected": {
+        "phase": "ARMING_PLAY",
+        "releaseAttemptCount": 0,
+        "newGrantCount": 0
+      }
+    }
+  ],
+  "gradingVectors": [
+    {
+      "id": "G01",
+      "kind": "english_select2",
+      "options": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g"
+      ],
+      "correct": [
+        "a",
+        "b"
+      ],
+      "input": [
+        "b",
+        "a"
+      ],
+      "expected": "CORRECT"
+    },
+    {
+      "id": "G02",
+      "kind": "english_select2",
+      "options": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g"
+      ],
+      "correct": [
+        "a",
+        "b"
+      ],
+      "input": [
+        "a",
+        "c"
+      ],
+      "expected": "INCORRECT",
+      "extraQuestions": 2
+    },
+    {
+      "id": "G03",
+      "kind": "english_select2",
+      "options": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g"
+      ],
+      "correct": [
+        "a",
+        "b"
+      ],
+      "input": [
+        "a"
+      ],
+      "expected": "INVALID_ANSWER_FORMAT",
+      "extraQuestions": 0
+    },
+    {
+      "id": "G04",
+      "kind": "english_select2",
+      "options": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g"
+      ],
+      "correct": [
+        "a",
+        "b"
+      ],
+      "input": [
+        "a",
+        "a"
+      ],
+      "expected": "INVALID_ANSWER_FORMAT",
+      "extraQuestions": 0
+    },
+    {
+      "id": "G05",
+      "kind": "poem_text",
+      "accepted": [
+        "疑是地上霜"
+      ],
+      "input": " 疑是 地上霜。 ",
+      "expected": "CORRECT"
+    },
+    {
+      "id": "G06",
+      "kind": "poem_text",
+      "accepted": [
+        "疑是地上霜"
+      ],
+      "input": "疑是地上箱",
+      "expected": "INCORRECT"
+    },
+    {
+      "id": "G07",
+      "kind": "math_ascii",
+      "mode": "integer",
+      "accepted": [
+        "3"
+      ],
+      "input": "003",
+      "expected": "CORRECT"
+    },
+    {
+      "id": "G08",
+      "kind": "math_ascii",
+      "mode": "integer",
+      "accepted": [
+        "12"
+      ],
+      "input": "１２",
+      "expected": "CORRECT"
+    },
+    {
+      "id": "G09",
+      "kind": "math_ascii",
+      "mode": "integer",
+      "accepted": [
+        "3"
+      ],
+      "input": "-3",
+      "expected": "INVALID_ANSWER_FORMAT"
+    },
+    {
+      "id": "G10",
+      "kind": "math_ascii",
+      "mode": "integer",
+      "accepted": [
+        "3"
+      ],
+      "input": "3.0",
+      "expected": "INVALID_ANSWER_FORMAT"
+    },
+    {
+      "id": "G11",
+      "kind": "math_ascii",
+      "mode": "token",
+      "caseSensitive": true,
+      "accepted": [
+        "x"
+      ],
+      "input": "X",
+      "expected": "INCORRECT"
+    },
+    {
+      "id": "G12",
+      "kind": "math_ascii",
+      "mode": "integer",
+      "accepted": [
+        "2"
+      ],
+      "input": "²",
+      "expected": "INVALID_ANSWER_FORMAT"
+    },
+    {
+      "id": "G13",
+      "kind": "poem_text",
+      "accepted": [
+        "疑是地上霜"
+      ],
+      "input": " ，。 ",
+      "expected": "INVALID_ANSWER_FORMAT",
+      "extraQuestions": 0
+    }
+  ]
+}
