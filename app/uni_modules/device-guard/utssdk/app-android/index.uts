@@ -1,0 +1,8 @@
+import { UTSAndroid } from 'io.dcloud.uts'
+import { GuardBridge } from 'com.chmu.byephone.guard'
+import { CallNative } from '../interface.uts'
+export const callNative: CallNative = (request: string, callback: (response: string) => void) => {
+  const activity = UTSAndroid.getUniActivity()
+  if (activity == null) { callback('{"code":"NATIVE_ACTIVITY_UNAVAILABLE"}'); return }
+  GuardBridge.call(activity, request, (response: string) => { callback(response) })
+}

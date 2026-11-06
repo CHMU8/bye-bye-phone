@@ -1,0 +1,1 @@
+<resources><string name="guard_accessibility_description">仅识别当前应用的包名。在答题或休息期间，对家长已选择的娱乐应用显示限制入口。不读取聊天、屏幕文字，不代替用户点击或授权。关闭此权限会中断普通模式的应用限制。</string><string name="guard_overlay_title">停一停，让注意力回来</string><string name="guard_overlay_body">当前娱乐应用已暂停。\n打开不玩手机，继续答题、查看休息状态，或进入家长管理。</string><string name="guard_overlay_open">打开不玩手机</string></resources>

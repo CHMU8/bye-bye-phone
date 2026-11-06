@@ -1,0 +1,167 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="shell">
+      <view class="topbar"><view class="brand-mark"><text class="brand-letter">叶</text></view><view class="brand"><text class="brand-name">不玩手机</text><text class="brand-sub">给注意力，留一点空白</text></view><button class="parent-link" @click="openSettings">家长管理</button></view>
+      <view v-if="development" class="dev-note"><text>开发验证版 · 内置题库待人工审校，设备管控待真机验收</text></view>
+      <view v-if="message.length > 0" class="message" role="alert"><text>{{ message }}</text><button class="text-link" @click="message = ''">收起</button></view>
+      <view v-if="blocked" class="card"><text class="section-title">这个平台还在准备中</text><text class="body-copy">当前版本尚不能在这台设备上开启管控。请先使用 Android 开发验证版。</text></view>
+      <view v-else-if="screen == 'home'">
+        <view class="hero"><text class="eyebrow">一点改变，从今天开始</text><text class="hero-title">玩一会儿。</text><text class="hero-title">也学一会儿。</text><text class="body-copy">让娱乐有停顿，让学习有回应。
+不催促下一步，认真做好这一步。</text><view class="hero-art"><view class="leaf leaf-a"></view><view class="leaf leaf-b"></view><view class="stem"></view><view class="soil"></view></view></view>
+        <view class="rule-row"><view class="rule"><text class="rule-number">20<text class="unit"> 分钟</text></text><text class="rule-label">每段娱乐使用</text></view><view class="rule"><text class="rule-number">6<text class="unit"> 道题</text></text><text class="rule-label">三科一起练习</text></view><view class="rule"><text class="rule-number">60<text class="unit"> 分钟</text></text><text class="rule-label">也可以选择休息</text></view></view>
+        <view class="card status-card"><view class="section-row"><text class="section-title">{{ phaseTitle }}</text><text class="status-pill">{{ healthTitle }}</text></view><text class="body-copy">{{ phaseDescription }}</text>
+          <view v-if="state.phase == 'PLAYING'" class="quota"><text class="quota-number">{{ remainingPlay }}</text><text class="muted">受管应用共享这一段额度，锁屏不消耗</text></view>
+          <button v-if="state.phase == 'IDLE' && !configured" class="primary" :disabled="busy" @click="openSettings">先完成家长配置</button>
+          <button v-if="state.phase == 'IDLE' && configured" class="primary" :disabled="busy" @click="start">开启本机管控</button>
+          <button v-if="state.phase == 'EXAM' || state.phase == 'RESTING'" class="primary" @click="screen = 'learn'">{{ state.phase == 'EXAM' ? '进入这一轮练习' : '查看休息进度' }}</button>
+          <button v-if="state.phase == 'ARMING_PLAY' || state.phase == 'STOPPING' || state.runtimeHold != null" class="secondary" :disabled="busy" @click="reconcile">重新核对状态</button>
+        </view>
+        <view class="quiet-row"><text class="small-leaf">✦</text><text class="muted">只管理本机，不需要儿童账号。
+学习记录保存在这台设备上。</text></view>
+      </view>
+      <view v-else-if="screen == 'settings'">
+        <button class="back" @click="screen = 'home'">‹ 返回首页</button><text class="page-title">一起约定，慢慢养成</text><text class="body-copy">由家长完成设置。当前会话开始后，学段和应用选择会保持不变。</text>
+        <view class="card"><text class="section-title">手机使用场景</text><view class="choice-row"><button :class="scenario == 'child_own' ? 'choice selected' : 'choice'" :disabled="active" @click="scenario = 'child_own'">孩子自己的手机</button><button :class="scenario == 'parent_loan' ? 'choice selected' : 'choice'" :disabled="active" @click="scenario = 'parent_loan'">家长临时借出</button></view>
+          <text class="field-label">学习阶段</text><view class="choice-row"><button :class="stage == 'primary' ? 'choice selected' : 'choice'" :disabled="active" @click="stage = 'primary'">小学</button><button :class="stage == 'junior' ? 'choice selected' : 'choice'" :disabled="active" @click="stage = 'junior'">初中</button><button :class="stage == 'senior' ? 'choice selected' : 'choice'" :disabled="active" @click="stage = 'senior'">高中</button></view>
+          <text class="field-label">受管娱乐应用</text><button class="secondary" :disabled="active || busy" @click="pickApps">{{ selectedCount > 0 ? '已选 ' + selectedCount + ' 个应用 · 重新选择' : '选择要管理的应用' }}</button><text class="muted">电话、系统必要功能和本应用不在选择范围内。</text>
+          <view v-if="supportsManaged"><text class="field-label">管控模式</text><view class="choice-row"><button :class="mode == 'standard' ? 'choice selected' : 'choice'" :disabled="active" @click="mode = 'standard'">普通模式</button><button :class="mode == 'managed' ? 'choice selected' : 'choice'" :disabled="active" @click="mode = 'managed'">专用受管设备</button></view></view>
+        </view>
+        <view v-if="!hasParent" class="card"><text class="section-title">设置独立的家长密码</text><text class="muted">使用 6 至 12 位数字，与孩子的设备解锁密码分开。</text><input class="input" password="true" type="number" maxlength="12" v-model="newSecret" placeholder="输入管理密码" /><input class="input" password="true" type="number" maxlength="12" v-model="confirmSecret" placeholder="再次输入管理密码" /><button class="secondary" :disabled="busy" @click="initializeSecret">设置并生成恢复码</button></view>
+        <view v-if="recovery.length > 0" class="card recovery-card"><text class="section-title">请把恢复码保存在设备之外</text><text class="body-copy">只展示这一次。忘记密码时可以使用，成功恢复后会生成新码。</text><text class="recovery-code" selectable="true">{{ recovery }}</text><button class="secondary" @click="recovery = ''">我已离机保存</button></view>
+        <view class="card"><text class="section-title">系统授权</text><text v-if="missingPermissions.length == 0" class="body-copy">当前所需权限已配置。普通安装仍可被强行停止或撤销授权。</text><button v-for="permission in missingPermissions" :key="permission" class="secondary" @click="authorizePermission(permission)">{{ permissionLabel(permission) }}</button><button class="text-link" @click="refreshAll">重新检查授权</button></view>
+        <button v-if="!active" class="primary" :disabled="busy || !hasParent || selectedCount == 0 || recovery.length > 0" @click="saveSettings">验证家长密码并保存</button>
+        <view v-if="active" class="card"><text class="section-title">当前会话正在进行</text><text class="body-copy">若要更改配置，请先由家长结束本次管控。</text><button v-if="state.phase == 'EXAM' || state.phase == 'RESTING'" class="secondary" @click="release">放行本轮，继续下一段娱乐</button><button class="secondary" @click="end">结束本次管控</button></view>
+        <button class="text-link" @click="openRecovery">忘记家长密码</button><button v-if="hasParent" class="text-link" @click="exportDiagnostics">查看脱敏诊断</button>
+        <view v-if="diagnostics.length > 0" class="card"><text class="section-title">本机脱敏诊断</text><text class="diagnostics" selectable="true">{{ diagnostics }}</text></view>
+      </view>
+      <view v-else-if="screen == 'learn'">
+        <button class="back" @click="screen = 'home'">‹ 返回首页</button>
+        <view v-if="state.phase == 'RESTING'" class="rest-view"><text class="eyebrow">给眼睛，也给自己一点时间</text><text class="page-title">休息也是一种进步</text><text class="body-copy">停止娱乐，不必一直关着屏幕。
+接电话、使用必要功能，都不会重新计时。</text><view class="rest-clock"><text class="clock-label">停止娱乐剩余时间</text><text class="clock-number">{{ restTime }}</text><text class="muted">满 60 分钟后恢复一段娱乐额度</text></view><text class="muted">{{ state.restReason == 'paper_limit' ? '本轮题量已达到 100 题，进入休息。' : '这是你主动选择的休息时间。' }}</text><button class="secondary" @click="release">家长放行本轮</button><button class="text-link" @click="end">家长结束管控</button></view>
+        <view v-else-if="state.phase == 'EXAM' && question != null">
+          <view class="section-row"><text class="page-title">专心做这一题</text><text class="subject-pill">{{ subjectLabel(question.subject) }}</text></view><text class="body-copy">已完成 {{ paper.correctCount }} 题，共 {{ paper.questionCount }} 题</text><view class="progress-track"><view class="progress-fill" :style="{ width: progressWidth }"></view></view>
+          <view class="card question-card"><text v-if="question.status == 'CORRECTION_REQUIRED'" class="eyebrow">再试一次，订正原题</text><text class="question-prompt">{{ question.prompt }}</text>
+            <view v-if="question.status == 'EXPLANATION'"><view class="explanation"><text class="section-title">换个思路，再来一次</text><text class="body-copy">本次已追加 2 题。关闭解析后，请订正这道原题。</text><text class="explanation-text">{{ question.explanation }}</text></view><button class="primary" :disabled="busy" @click="closeExplanation">回到原题订正</button></view>
+            <view v-else>
+              <view v-if="question.answerType == 'english_select2'"><text class="muted">选择两个选项，已选 {{ checked.length }} / 2</text><button v-for="option in question.options" :key="option.id" :class="checked.includes(option.id) ? 'option selected-option' : 'option'" @click="toggleOption(option.id)"><text>{{ option.text }}</text><text>{{ checked.includes(option.id) ? '✓' : '○' }}</text></button></view>
+              <input v-else class="input answer-input" v-model="answer" :maxlength="question.answerType == 'poem_text' ? 128 : 32" :type="question.answerType == 'math_ascii' && question.mathAnswerMode == 'integer' ? 'number' : 'text'" :placeholder="question.answerType == 'poem_text' ? '写下缺少的诗句' : '输入数字或英文字母'" />
+              <button class="primary" :disabled="busy || !canSubmit" @click="submit">{{ busy ? '正在提交' : '提交答案' }}</button>
+            </view>
+          </view><text class="muted">答错后追加两题，订正原题后再继续。
+你也可以选择休息 60 分钟。</text><button class="secondary" :disabled="busy" @click="rest">现在开始休息</button><button class="text-link" @click="release">需要家长帮忙</button>
+        </view>
+        <view v-else class="card"><text class="section-title">{{ phaseTitle }}</text><text class="body-copy">{{ phaseDescription }}</text><button class="primary" @click="screen = 'home'">回到首页</button></view>
+        <view v-if="state.runtimeHold != null" class="card recovery-card"><text class="section-title">需要先处理一个问题</text><text class="body-copy">{{ errorText(state.runtimeHold) }}</text><button class="secondary" @click="reconcile">重新核对</button><button class="text-link" @click="openSettings">进入家长管理</button></view>
+      </view>
+      <view v-else-if="screen == 'history'"><button class="back" @click="screen = 'home'">‹ 返回首页</button><text class="page-title">每一点进步，都留在这里</text><text class="body-copy">仅保存在本机，最近 100 轮记录。</text><view v-if="history.length == 0" class="card"><text class="body-copy">完成第一轮练习后，就会有记录了。</text></view><view v-for="(item,index) in history" :key="item.paperId" class="card"><view class="section-row"><text class="section-title">{{ index == 0 ? '最近一轮' : '更早的一轮' }}</text><text class="muted">{{ paperStatus(item.status) }}</text></view><text class="body-copy">完成 {{ item.correctCount }} / {{ item.questionCount }} 题 · 错误提交 {{ item.incorrectCount }} 次</text></view></view>
+      <view class="bottom-nav"><button :class="screen == 'home' ? 'nav-item active-nav' : 'nav-item'" @click="screen = 'home'">今日</button><button class="nav-item" @click="screen = 'learn'">学习与休息</button><button :class="screen == 'history' ? 'nav-item active-nav' : 'nav-item'" @click="showHistory">本机记录</button></view>
+    </view>
+    <view v-if="parentOpen" class="modal-mask"><view class="modal"><text class="section-title">{{ parentTitle }}</text><text v-if="message.length > 0" class="message">{{ message }}</text><text class="body-copy">家长验证不会改变孩子当前的答题或休息进度。</text><input v-if="parentAction == 'recover'" class="input" v-model="recoveryInput" placeholder="输入离机保存的恢复码" /><input class="input" password="true" type="number" maxlength="12" v-model="parentSecret" :placeholder="parentAction == 'recover' ? '设置新的管理密码' : '输入家长管理密码'" /><button class="primary" :disabled="busy || parentSecret.length == 0" @click="verifyParent">{{ busy ? '正在验证' : '验证并继续' }}</button><button class="text-link" :disabled="busy" @click="cancelParent">取消</button></view></view>
+  </scroll-view>
+</template>
+<script setup lang="uts">
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { callNative } from '@/uni_modules/device-guard'
+type Snapshot = { sessionId:string|null; stateVersion:number; phase:string|null; health:string; runtimeHold:string|null; cycleId:string|null; paperId:string|null; observedUsedSeconds:number|null; measurementPrecision:string; restRemainingSeconds:number|null; restReason:string|null; questionCount:number|null }
+type Option = { id:string; text:string }
+type Question = { instanceId:string; subject:string; status:string; prompt:string; explanation:string|null; answerType:string; mathAnswerMode:string|null; options:Option[]|null }
+type Paper = { paperId:string; revision:number; correctCount:number; questionCount:number; focusInstanceId:string|null; questions:Question[] }
+type HistoryItem = { paperId:string; status:string; correctCount:number; questionCount:number; incorrectCount:number }
+type Result = { configured?:boolean; revision?:number; schoolStage?:string; deviceScenario?:string; controlMode?:string; selectedAppSetId?:string; selectedApplicationCount?:number; selectionId?:string; count?:number; authorizationTicket?:string; recoveryCode?:string; developmentBuild?:boolean; supportsManagedMode?:boolean; missingPermissions?:string[]; papers?:HistoryItem[] }
+type Response = { code:string; result:Result|null; snapshot:Snapshot|null }
+const state=ref<Snapshot>({sessionId:null,stateVersion:0,phase:'IDLE',health:'PENDING',runtimeHold:null,cycleId:null,paperId:null,observedUsedSeconds:null,measurementPrecision:'threshold_only',restRemainingSeconds:null,restReason:null,questionCount:null})
+const screen=ref('home'),message=ref(''),busy=ref(false),blocked=ref(false),development=ref(false),configured=ref(false),hasParent=ref(false),supportsManaged=ref(false)
+const stage=ref('primary'),scenario=ref('child_own'),mode=ref('standard'),selection=ref(''),selectedCount=ref(0),configRevision=ref(0),missingPermissions=ref<string[]>([])
+const newSecret=ref(''),confirmSecret=ref(''),recovery=ref(''),answer=ref(''),checked=ref<string[]>([]),history=ref<HistoryItem[]>([]),diagnostics=ref('')
+const paper=ref<Paper>({paperId:'',revision:0,correctCount:0,questionCount:6,focusInstanceId:null,questions:[]})
+const parentOpen=ref(false),parentSecret=ref(''),parentAction=ref(''),parentTitle=ref('家长验证'),recoveryInput=ref('')
+let parentNext:((ticket:string)=>void)|null=null
+let timer:number|null=null
+let counter=0
+const active=computed(()=>state.value.phase!='IDLE')
+const question=computed<Question|null>(()=>paper.value.questions.find(q=>q.instanceId==paper.value.focusInstanceId) ?? null)
+const progressWidth=computed(()=>`${paper.value.correctCount / paper.value.questionCount * 100}%`)
+const canSubmit=computed(()=>question.value?.answerType=='english_select2' ? checked.value.length==2 : answer.value.trim().length>0)
+const phaseTitle=computed(()=>{switch(state.value.phase){case 'PLAYING':return '这一段，安心去玩';case 'EXAM':return '停下来，做一轮小练习';case 'RESTING':return '给自己一段休息';case 'ARMING_PLAY':return '正在准备下一段娱乐';case 'STOPPING':return '正在结束本次管控';default:return '准备好新的约定了吗'}})
+const phaseDescription=computed(()=>{switch(state.value.phase){case 'PLAYING':return '只计算受管娱乐应用的实际使用，普通锁屏会暂停计量。';case 'EXAM':return '先完成三科各两题。答错后查看解析，再订正原题。';case 'RESTING':return '休息结束后直接恢复一段娱乐额度，不需要重做旧试卷。';case 'ARMING_PLAY':return '等系统计量和放行都准备好，才会显示可以继续娱乐。';case 'STOPPING':return '正在清理本应用的策略，请等待实际清理结果。';default:return '先由家长设置学段、密码和受管应用。每天的娱乐总量默认不设上限。'}})
+const healthTitle=computed(()=>state.value.health=='ACTIVE'?'已配置':state.value.health=='UNAVAILABLE'?'能力不可用':state.value.health=='DEGRADED'?'需要处理':'等待准备')
+const remainingPlay=computed(()=>state.value.observedUsedSeconds==null || state.value.measurementPrecision=='threshold_only'?'系统正在计时':formatTime(Math.max(0,1200-state.value.observedUsedSeconds!)))
+const restTime=computed(()=>state.value.restRemainingSeconds==null?'等待时间核对':formatTime(state.value.restRemainingSeconds!))
+function formatTime(seconds:number):string { const m=Math.floor(seconds/60).toString().padStart(2,'0');return m+':'+(seconds%60).toString().padStart(2,'0') }
+function subjectLabel(subject:string):string {return subject=='english'?'英语':subject=='chinese'?'语文':'数学'}
+function paperStatus(status:string):string {return status=='COMPLETED'?'全部完成':status=='CAPPED'?'达到题量上限':status=='ABANDONED_REST'?'主动休息':status=='PARENT_RELEASED'?'家长处理':'进行中'}
+function permissionLabel(permission:string):string {return permission=='usage_access'?'配置使用情况访问':permission=='accessibility_service'?'配置应用限制授权':'允许状态通知'}
+function errorText(code:string):string {
+  switch(code){case 'STALE_STATE':return '状态刚刚发生变化，请刷新后重新操作。';case 'PARENT_AUTH_REQUIRED':return '请重新验证家长密码，再执行这次操作。';case 'PARENT_AUTH_FAILED':return '密码或恢复码不正确，请检查后再试。';case 'PARENT_AUTH_RATE_LIMITED':return '连续尝试次数较多，请等待后重试。孩子的休息时间不受影响。';case 'INVALID_PARENT_SECRET_FORMAT':return '请使用 6 至 12 位数字作为管理密码。';case 'INVALID_ANSWER_FORMAT':return '请检查答案格式。英语需选两个不同选项，数学只接受数字或英文字母。';case 'CONTENT_UNAVAILABLE':return '这一轮的有效题库暂时不可用，进度已保留，请由家长处理。';case 'CLOCK_UNTRUSTED':return '设备重启或时间依据变化，暂时无法确认已休息时长。请由家长放行本轮或结束管控。';case 'STORAGE_UNAVAILABLE':return '本机数据暂时无法读取。请勿清除应用数据，尝试重新打开或由家长处理系统授权。';case 'POLICY_RECOVERY_REQUIRED':case 'POLICY_APPLY_FAILED':return '系统管控需要重新核对，请检查权限。';case 'MONITOR_REGISTRATION_FAILED':return '系统计量尚未准备好，暂时不能放行。';case 'POLICY_CLEANUP_PENDING':return '本应用的策略还未清理完成，请重新核对。';case 'PERMISSION_REQUIRED':return '请先完成所需的系统授权。';case 'PREVIEW_SERVER_UNAVAILABLE':return '本机预览服务没有启动，请按开发说明启动原生内核服务。';case 'CORE_CAPABILITY_UNVERIFIED':case 'UNSUPPORTED_PLATFORM':return '当前平台的原生管控尚未完成验证，不能开启。';case 'INVALID_PHASE':return '当前阶段不支持此操作，请刷新状态。';default:return '操作未完成，请核对当前状态后重试。'}
+}
+async function rpc(method:string,input:UTSJSONObject={} as UTSJSONObject):Promise<Response|null> {
+  return new Promise<Response|null>((resolve)=>{callNative(JSON.stringify({method:method,input:input}),raw=>{
+    const response=JSON.parse<Response>(raw)
+    if(response==null){message.value='暂时未能读取本机状态。';resolve(null);return}
+    if(response.snapshot!=null) state.value=response.snapshot
+    if(response.code=='CANCELLED'){resolve(null);return}
+    if(response.code!='OK'){message.value=errorText(response.code);if(response.code=='UNSUPPORTED_PLATFORM'||response.code=='CORE_CAPABILITY_UNVERIFIED')blocked.value=true;resolve(null);return}
+    resolve(response)
+  })})
+}
+async function refreshSnapshot():Promise<void>{
+  const before=state.value.phase
+  const r=await rpc('getSnapshot');if(r==null)return
+  if(state.value.phase=='EXAM' && state.value.paperId!=null){await fetchPaper()}
+  if(before!=state.value.phase){if(state.value.phase=='EXAM'||state.value.phase=='RESTING')screen.value='learn';if(state.value.phase=='PLAYING'||state.value.phase=='IDLE')screen.value='home'}
+}
+async function fetchPaper():Promise<void>{
+ const r=await rpc('getCurrentPaper',{paperId:state.value.paperId} as UTSJSONObject);if(r==null||r.result==null)return
+ const p=JSON.parse<Paper>(JSON.stringify(r.result));if(p==null)return
+ if(p.focusInstanceId!=paper.value.focusInstanceId){answer.value='';checked.value=[]}
+ paper.value=p
+}
+async function refreshAll():Promise<void>{
+ await refreshSnapshot()
+ const parent=await rpc('getParentStatus');hasParent.value=parent?.result?.configured ?? false
+ const c=await rpc('getConfiguration');if(c?.result!=null){const v=c.result!;configured.value=v.configured ?? false;configRevision.value=v.revision ?? 0;if(configured.value){stage.value=v.schoolStage ?? 'primary';scenario.value=v.deviceScenario ?? 'child_own';mode.value=v.controlMode ?? 'standard';selection.value=v.selectedAppSetId ?? '';selectedCount.value=v.selectedApplicationCount ?? 0}}
+ const caps=await rpc('getCapabilities');if(caps?.result!=null){development.value=caps.result!.developmentBuild ?? false;supportsManaged.value=caps.result!.supportsManagedMode ?? false;missingPermissions.value=caps.result!.missingPermissions ?? []}
+}
+async function command(name:string,payload:UTSJSONObject):Promise<Response|null>{
+ counter++;const r=await rpc(name,{requestId:Date.now().toString()+'-'+counter.toString()+'-'+Math.random().toString(),sessionId:state.value.sessionId,expectedStateVersion:state.value.stateVersion,payload:payload} as UTSJSONObject)
+ await refreshSnapshot();return r
+}
+function parent(action:string,title:string,next:(ticket:string)=>void){message.value='';parentAction.value=action;parentTitle.value=title;parentNext=next;parentSecret.value='';parentOpen.value=true}
+function cancelParent(){parentOpen.value=false;parentSecret.value='';recoveryInput.value='';parentNext=null}
+async function verifyParent():Promise<void>{
+ busy.value=true
+ if(parentAction.value=='recover'){
+  const r=await rpc('recoverParentSecret',{recoveryCode:recoveryInput.value,newPassword:parentSecret.value} as UTSJSONObject)
+  if(r?.result?.recoveryCode!=null){recovery.value=r.result!.recoveryCode!;cancelParent();screen.value='settings';await refreshAll()}
+ }else{
+  const r=await rpc('verifyParentSecret',{password:parentSecret.value,action:parentAction.value,sessionId:state.value.sessionId,expectedStateVersion:state.value.stateVersion} as UTSJSONObject)
+  if(r?.result?.authorizationTicket!=null){const next=parentNext;const ticket=r.result!.authorizationTicket!;cancelParent();if(next!=null)next(ticket)}
+ }
+ busy.value=false
+}
+function openSettings(){screen.value='settings';refreshAll()}
+function openRecovery(){parentAction.value='recover';parentTitle.value='使用恢复码重设密码';parentSecret.value='';recoveryInput.value='';parentOpen.value=true}
+async function initializeSecret():Promise<void>{
+ if(newSecret.value!=confirmSecret.value){message.value='两次输入的密码不一致。';return}
+ busy.value=true;const r=await rpc('initializeParentSecret',{password:newSecret.value} as UTSJSONObject)
+ if(r?.result?.recoveryCode!=null){recovery.value=r.result!.recoveryCode!;hasParent.value=true;newSecret.value='';confirmSecret.value=''}busy.value=false
+}
+async function pickApps():Promise<void>{const r=await rpc('pickManagedApplications');if(r?.result!=null){selection.value=r.result!.selectionId ?? '';selectedCount.value=r.result!.count ?? 0}}
+function authorizePermission(p:string){rpc('requestPlatformAuthorization',{permission:p} as UTSJSONObject)}
+function saveSettings(){parent('saveConfiguration','验证后保存本机配置',ticket=>{command('saveConfiguration',{authorizationTicket:ticket,expectedConfigRevision:configRevision.value,schoolStage:stage.value,gradeTag:null,deviceScenario:scenario.value,controlMode:mode.value,selectedAppSetId:selection.value} as UTSJSONObject).then(r=>{if(r!=null){screen.value='home';refreshAll()}})})}
+function start(){parent('startSession','开启本机管控',ticket=>{command('startSession',{authorizationTicket:ticket,configRevision:configRevision.value} as UTSJSONObject)})}
+function release(){parent('parentRelease','放行本轮，发放一段娱乐额度',ticket=>{command('parentRelease',{authorizationTicket:ticket} as UTSJSONObject)})}
+function end(){parent('endSession','结束本次管控并清理本应用策略',ticket=>{command('endSession',{authorizationTicket:ticket} as UTSJSONObject)})}
+function showHistory(){parent('viewHistory','查看本机学习记录',ticket=>{command('getLearningSummary',{authorizationTicket:ticket} as UTSJSONObject).then(r=>{if(r?.result!=null){history.value=r.result!.papers ?? [];screen.value='history'}})})}
+function exportDiagnostics(){parent('exportDiagnostics','查看不含答案和凭据的诊断',ticket=>{command('exportDiagnostics',{authorizationTicket:ticket} as UTSJSONObject).then(r=>{if(r?.result!=null)diagnostics.value=JSON.stringify(r.result)})})}
+function toggleOption(id:string){if(checked.value.includes(id))checked.value=checked.value.filter(v=>v!=id);else if(checked.value.length<2)checked.value=[...checked.value,id]}
+async function submit():Promise<void>{if(question.value==null||!canSubmit.value)return;busy.value=true;const value=question.value!.answerType=='english_select2'?{optionIds:checked.value} as UTSJSONObject:{text:answer.value} as UTSJSONObject;await command('submitAnswer',{paperId:paper.value.paperId,expectedPaperRevision:paper.value.revision,questionInstanceId:question.value!.instanceId,answer:value} as UTSJSONObject);busy.value=false}
+async function closeExplanation():Promise<void>{if(question.value==null)return;busy.value=true;await command('closeExplanation',{paperId:paper.value.paperId,expectedPaperRevision:paper.value.revision,questionInstanceId:question.value!.instanceId} as UTSJSONObject);answer.value='';checked.value=[];busy.value=false}
+async function rest():Promise<void>{busy.value=true;await command('requestRest',{paperId:paper.value.paperId,expectedPaperRevision:paper.value.revision} as UTSJSONObject);busy.value=false}
+async function reconcile():Promise<void>{await rpc('reconcile');await refreshAll()}
+onMounted(()=>{refreshAll();timer=setInterval(()=>{if(!busy.value&&!parentOpen.value&&!blocked.value)refreshSnapshot()},2000)})
+onUnmounted(()=>{if(timer!=null)clearInterval(timer!);parentSecret.value='';newSecret.value='';confirmSecret.value='';recovery.value=''})
+</script>
+<style>
+.page{flex:1;background-color:#F5F6EE}.shell{padding:24px 22px 12px}.topbar{display:flex;flex-direction:row;align-items:center;margin-bottom:24px}.brand-mark{width:42px;height:42px;border-radius:15px;background-color:#2F624A;align-items:center;justify-content:center;display:flex}.brand-letter{font-size:22px;color:#F6F8EA}.brand{flex:1;margin-left:10px}.brand-name{font-size:18px;font-weight:700}.brand-sub{font-size:10px;color:#7B877B;margin-top:4px}.parent-link{font-size:12px;color:#466451;background-color:transparent;border-width:0;padding:8px}.dev-note{border-radius:10px;background-color:#EEEBD9;padding:10px;margin-bottom:12px;font-size:11px;color:#706744}.message{background-color:#F8EADC;border-radius:14px;padding:16px;font-size:14px;line-height:22px;margin-bottom:16px}.hero{padding:16px 4px 28px;min-height:280px;position:relative}.eyebrow{font-size:12px;color:#71846D;letter-spacing:1px;margin-bottom:14px}.hero-title{font-size:38px;line-height:50px;font-weight:700;white-space:pre-line;color:#234B35}.body-copy{font-size:14px;line-height:25px;color:#748173;margin-top:12px;white-space:pre-line}.hero-art{position:absolute;right:2px;top:32px;width:115px;height:126px;transform:scale(0.6);transform-origin:top right}.leaf{position:absolute;background-color:#BDD1A5;width:50px;height:66px}.leaf-a{left:10px;top:19px;border-radius:38px 4px 38px 4px;transform:rotate(-25deg)}.leaf-b{right:3px;top:3px;border-radius:4px 38px 4px 38px;transform:rotate(16deg);background-color:#7DA273}.stem{position:absolute;left:58px;top:50px;height:65px;width:4px;background-color:#648D62;border-radius:3px}.soil{position:absolute;bottom:2px;left:20px;width:85px;height:12px;border-radius:50%;background-color:#E4E8D3}.rule-row{display:flex;flex-direction:row;margin-bottom:22px;background-color:#E8EDDE;padding:22px 6px;border-radius:22px}.rule{flex:1;align-items:center;display:flex;flex-direction:column}.rule-number{font-size:28px;font-weight:700}.unit{display:inline;font-size:10px;font-weight:400}.rule-label{font-size:10px;color:#748173;margin-top:8px}.card{background-color:#FFFFFF;border-radius:22px;padding:22px;margin-bottom:18px;border-width:1px;border-color:#E7EBDD}.section-row{display:flex;flex-direction:row;justify-content:space-between;align-items:center}.section-title{font-size:18px;font-weight:600;color:#2F4C38}.status-pill,.subject-pill{font-size:11px;color:#50734B;background-color:#EDF3E5;border-radius:12px;padding:5px 9px}.primary{background-color:#31684F;color:#FFFFFF;border-width:0;border-radius:14px;font-size:16px;line-height:24px;padding:15px 12px;margin-top:22px;width:100%;text-align:center}.secondary{background-color:#F0F4E9;color:#365B42;border-width:1px;border-color:#DDE6D4;border-radius:13px;font-size:14px;line-height:22px;padding:12px;margin-top:14px;width:100%;text-align:center}.text-link,.back{background-color:transparent;border-width:0;font-size:13px;color:#73826D;padding:14px 0;text-align:center}.back{text-align:left;margin-bottom:12px}.quota{padding-top:22px}.quota-number{font-size:48px;font-weight:600;line-height:62px;letter-spacing:2px}.muted{font-size:12px;line-height:21px;color:#82907E;white-space:pre-line;margin-top:8px}.quiet-row{display:flex;flex-direction:row;padding:12px 10px;align-items:center;margin-bottom:20px}.small-leaf{font-size:30px;color:#91A883;margin-right:15px}.page-title{font-size:26px;line-height:37px;font-weight:600;color:#2C4D38;margin-bottom:6px}.choice-row{display:flex;flex-direction:row;margin-top:16px}.choice{flex:1;background-color:#F5F7F0;color:#6D7D65;border-width:1px;border-color:#E4EBDC;border-radius:12px;margin-right:6px;padding:12px 4px;font-size:12px;text-align:center}.selected{background-color:#E2EBD6;border-color:#809F70;color:#345637}.field-label{font-size:14px;font-weight:600;margin-top:28px}.input{height:52px;background-color:#F6F7F2;border-radius:12px;border-width:1px;border-color:#E1E7DA;padding:12px 14px;margin-top:14px;font-size:16px;color:#2E5039}.recovery-card{background-color:#F4F1DF}.recovery-code{font-size:20px;line-height:31px;letter-spacing:2px;margin-top:20px;word-break:break-all;color:#4B5C34}.progress-track{height:7px;background-color:#E3E9DA;border-radius:8px;margin-top:18px;margin-bottom:26px}.progress-fill{height:7px;background-color:#70916A;border-radius:8px}.question-card{padding:25px 22px}.question-prompt{font-size:23px;line-height:37px;font-weight:500;white-space:pre-line;margin-bottom:24px}.option{display:flex;flex-direction:row;justify-content:space-between;align-items:center;border-width:1px;border-color:#E0E7D8;background-color:#F7F9F3;border-radius:12px;padding:14px 16px;margin-top:11px;font-size:17px;color:#435E3D;width:100%;text-align:left}.selected-option{border-color:#668B58;background-color:#E8F0DE}.explanation{background-color:#F1F4E7;padding:20px;border-radius:16px}.explanation-text{font-size:17px;line-height:29px;color:#516347;margin-top:22px}.rest-view{padding:18px 0 28px;text-align:center}.rest-clock{padding:44px 16px;background-color:#E9EEDC;border-radius:110px;margin-top:34px;margin-bottom:26px}.clock-label{font-size:13px;color:#7C8C70}.clock-number{font-size:58px;font-weight:600;line-height:86px;color:#42633C;letter-spacing:3px}.bottom-nav{display:flex;flex-direction:row;border-top-width:1px;border-top-color:#E1E8D8;margin-top:26px;padding-top:12px;padding-bottom:8px}.nav-item{flex:1;background-color:transparent;border-width:0;font-size:12px;color:#8C9984;padding:12px 0;text-align:center}.active-nav{color:#315E3E;font-weight:600}.modal-mask{position:fixed;top:0;left:0;right:0;bottom:0;background-color:rgba(30,48,31,0.35);display:flex;align-items:center;justify-content:center;padding:24px}.modal{background-color:#FFFFFF;border-radius:24px;padding:26px;width:100%;max-width:420px}.diagnostics{font-size:12px;line-height:20px;word-break:break-all;color:#748173;margin-top:16px}
+</style>

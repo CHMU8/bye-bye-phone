@@ -1,0 +1,7 @@
+<script lang="uts">
+import { callNative } from '@/uni_modules/device-guard'
+export default { onLaunch() {}, onShow() { callNative('{"method":"reconcile","input":{}}', (_response: string) => {}) }, onHide() {} }
+</script>
+<style>
+page { background-color: #F5F6EE; color: #243F34; }
+</style>

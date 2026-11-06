@@ -1,0 +1,122 @@
+{
+  "platform": "Android emulator",
+  "api": "33",
+  "thresholdSource": "debug injection except separately recorded natural metering run",
+  "cases": [
+    {
+      "case": "selected_apps_share_usage_budget",
+      "passed": true,
+      "first": 4,
+      "second": 10
+    },
+    {
+      "case": "screen_lock_pauses_only",
+      "passed": true,
+      "before": 12,
+      "after": 12
+    },
+    {
+      "case": "unselected_app_not_metered",
+      "passed": true,
+      "before": 12,
+      "after": 12
+    },
+    {
+      "case": "force_stop_reopen_keeps_cycle_and_usage",
+      "passed": true,
+      "phase": "PLAYING",
+      "before": 12,
+      "after": 12
+    },
+    {
+      "case": "force_stop_loss_of_accessibility_is_disclosed",
+      "passed": true,
+      "missingPermissions": [
+        "accessibility_service"
+      ]
+    },
+    {
+      "case": "usage_permission_revocation_visible",
+      "passed": true,
+      "health": "UNAVAILABLE",
+      "restriction": "unknown"
+    },
+    {
+      "case": "usage_permission_restore_preserves_budget",
+      "passed": true,
+      "health": "ACTIVE"
+    },
+    {
+      "case": "selected_one_restricted_after_injected_threshold",
+      "passed": true,
+      "simulation": true
+    },
+    {
+      "case": "selected_two_restricted_after_injected_threshold",
+      "passed": true,
+      "simulation": true
+    },
+    {
+      "case": "launcher_remains_available",
+      "passed": true
+    },
+    {
+      "case": "each_wrong_submission_adds_two_and_preserves_focus",
+      "passed": true,
+      "first": 8,
+      "second": 10
+    },
+    {
+      "case": "correcting_original_advances_focus",
+      "passed": true
+    },
+    {
+      "case": "complete_paper_grants_one_new_cycle",
+      "passed": true,
+      "phase": "PLAYING",
+      "used": 0
+    },
+    {
+      "case": "rest_counts_elapsed_time_without_screen_lock",
+      "passed": true,
+      "before": 3600,
+      "after": 3596
+    },
+    {
+      "case": "accessibility_revocation_visible",
+      "passed": true
+    },
+    {
+      "case": "restriction_returns_after_accessibility_restore",
+      "passed": true
+    },
+    {
+      "case": "parent_can_release_rest",
+      "passed": true
+    },
+    {
+      "case": "47_errors_stop_immediately_at_100_questions",
+      "passed": true,
+      "questionCount": 100,
+      "phase": "RESTING"
+    },
+    {
+      "case": "reboot_during_rest_requires_parent_time_recovery",
+      "passed": true,
+      "phase": "RESTING",
+      "hold": "CLOCK_UNTRUSTED"
+    },
+    {
+      "case": "parent_recovers_rest_after_reboot",
+      "passed": true
+    },
+    {
+      "case": "end_control_clears_session",
+      "passed": true
+    },
+    {
+      "case": "end_control_removes_overlay",
+      "passed": true
+    }
+  ]
+}

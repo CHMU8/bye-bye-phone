@@ -1,0 +1,4 @@
+import { CallNative } from '../interface.uts'
+export const callNative: CallNative = (_request: string, callback: (response: string) => void) => {
+  callback('{"code":"CORE_CAPABILITY_UNVERIFIED","result":{"reason":"鸿蒙原生协调器与守护集合语义尚未完成验证"}}')
+}

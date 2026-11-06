@@ -1,0 +1,4 @@
+import { CallNative } from '../interface.uts'
+export const callNative: CallNative = (_request: string, callback: (response: string) => void) => {
+  callback('{"code":"UNSUPPORTED_PLATFORM","result":{"reason":"浏览器不能执行手机应用管控"}}')
+}

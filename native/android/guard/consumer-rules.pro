@@ -1,0 +1,4 @@
+-keep class com.chmu.byephone.guard.GuardBridge { public *; }
+-keep class com.chmu.byephone.guard.GuardService { *; }
+-keep class com.chmu.byephone.guard.GuardAccessibilityService { *; }
+-keep class com.chmu.byephone.guard.GuardDeviceAdminReceiver { *; }

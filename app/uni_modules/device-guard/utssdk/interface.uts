@@ -1,0 +1,1 @@
+export type CallNative = (request: string, callback: (response: string) => void) => void

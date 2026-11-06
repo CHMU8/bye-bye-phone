@@ -1,0 +1,11 @@
+{
+  "platform": "Android 13 emulator",
+  "thresholdInjected": false,
+  "observedUsedSeconds": 1201,
+  "phase": "EXAM",
+  "questionCount": 6,
+  "thresholdPassed": true,
+  "overlayOnSelectedAppVerified": true,
+  "thresholdOverlayLatencyVerified": false,
+  "limitation": "The first overlay observation used UIAutomator, which temporarily suppressed this emulator accessibility service. Subsequent WindowManager and screenshot observations verified the overlay, but cannot establish natural-threshold interception latency."
+}

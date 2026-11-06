@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-06",
+  "node": "24.18.1",
+  "java": "17.0.21",
+  "gradle": "8.13",
+  "compileSdk": 36,
+  "unitSuites": [
+    {
+      "name": "com.chmu.byephone.core.CoordinatorTest",
+      "tests": 43,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.chmu.byephone.core.UsageMeterTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "lint": {
+    "guard": {
+      "Error": 0,
+      "Fatal": 0,
+      "Warning": 6
+    },
+    "harness": {
+      "Error": 0,
+      "Fatal": 0,
+      "Warning": 6
+    }
+  },
+  "contentToolTests": {
+    "passed": 4,
+    "failed": 0
+  },
+  "previewBuild": "passed",
+  "hbuilderXProductBuild": "not_verified",
+  "debugApk": {
+    "path": "native/android/harness/build/outputs/apk/debug/harness-debug.apk",
+    "bytes": 2882536,
+    "sha256": "33cd94d3d0ef14ce73df1aab7949d94eb4acb06ef2152533493e99df5d33a750"
+  }
+}

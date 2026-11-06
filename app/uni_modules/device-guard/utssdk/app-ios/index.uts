@@ -1,0 +1,4 @@
+import { CallNative } from '../interface.uts'
+export const callNative: CallNative = (_request: string, callback: (response: string) => void) => {
+  callback('{"code":"CORE_CAPABILITY_UNVERIFIED","result":{"reason":"iOS 原生协调器、Screen Time 扩展及授权验证尚未完成"}}')
+}
