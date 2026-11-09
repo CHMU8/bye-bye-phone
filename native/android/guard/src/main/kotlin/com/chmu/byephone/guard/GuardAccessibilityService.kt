@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -28,15 +29,21 @@ class GuardAccessibilityService:AccessibilityService() {
     companion object {
         @Volatile private var reference:java.lang.ref.WeakReference<GuardAccessibilityService>?=null
         val current:GuardAccessibilityService? get()=reference?.get()
-        fun refreshBlocking():Boolean {
-            if(Looper.myLooper()==Looper.getMainLooper()) { current?.updateOverlay(); return current?.overlayFailure!=true }
-            val done=java.util.concurrent.CountDownLatch(1)
-            var ok=false
-            Handler(Looper.getMainLooper()).post { try { current?.updateOverlay(); ok=current?.overlayFailure!=true } finally { done.countDown() } }
-            return done.await(3,java.util.concurrent.TimeUnit.SECONDS) && ok
+        fun refreshBlocking(usage: UsageCursor? = null): Boolean {
+            fun refresh(): Boolean {
+                val service = current ?: return true
+                service.updateOverlay(usage)
+                return !service.overlayFailure
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) return refresh()
+            val done = java.util.concurrent.CountDownLatch(1)
+            var ok = false
+            Handler(Looper.getMainLooper()).post { try { ok = refresh() } finally { done.countDown() } }
+            return done.await(3, java.util.concurrent.TimeUnit.SECONDS) && ok
         }
     }
     private var foreground:String?=null
+    private var foregroundUpdatedAt = 0L
     private var overlay:LinearLayout?=null
     @Volatile var overlayVisible=false; private set
     @Volatile private var overlayFailure=false
@@ -49,14 +56,22 @@ class GuardAccessibilityService:AccessibilityService() {
         if(event?.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val app=event.packageName?.toString() ?: return
         if(app==packageName && event.className?.toString()?.contains("Activity")!=true) return
-        foreground=app; updateOverlay()
+        foreground = app
+        foregroundUpdatedAt = SystemClock.elapsedRealtime()
+        updateOverlay()
     }
     override fun onInterrupt() { dismiss() }
     override fun onDestroy() { if(current===this) reference=null; dismiss(); try { unregisterReceiver(screen) } catch(_:Exception) { }; super.onDestroy() }
     private fun dismiss() { overlay?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch(_:Exception) { } }; overlay=null; overlayVisible=false }
-    private fun updateOverlay() {
+    private fun updateOverlay(usage: UsageCursor? = null) {
         overlayFailure=false
         if(getSystemService(KeyguardManager::class.java).isKeyguardLocked || !getSystemService(android.os.PowerManager::class.java).isInteractive) { dismiss(); return }
+        if (usage?.foreground != null && usage.monotonicMs >= foregroundUpdatedAt &&
+            SystemClock.elapsedRealtime() - usage.monotonicMs in 0L..3_000L
+        ) {
+            foreground = usage.foreground
+            foregroundUpdatedAt = usage.monotonicMs
+        }
         val blocked=try {
             val r=GuardRuntime.get(this)
             r.db.query("SELECT protected_selection FROM native_monitor WHERE desired_restriction='restricted'").any { row ->
@@ -79,7 +94,9 @@ class GuardAccessibilityService:AccessibilityService() {
             text=getString(resources.getIdentifier("guard_overlay_open","string",packageName));textSize=16f;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);isAllCaps=false
             setTextColor(Spring.white);background=Spring.ripple(Spring.green,px(27).toFloat());stateListAnimator=null;minHeight=px(54);setPadding(px(16),px(14),px(16),px(14))
             setOnClickListener {
-                dismiss();this@GuardAccessibilityService.foreground=packageName
+                dismiss()
+                this@GuardAccessibilityService.foreground = packageName
+                foregroundUpdatedAt = SystemClock.elapsedRealtime()
                 packageManager.getLaunchIntentForPackage(packageName)?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP);startActivity(it) }
             }
         },LinearLayout.LayoutParams(-1,-2))

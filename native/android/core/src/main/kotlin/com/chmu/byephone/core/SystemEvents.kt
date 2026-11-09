@@ -16,7 +16,7 @@ internal class SystemEvents(private val core: PolicyCoordinator) {
             if (s.optionalString("runtime_hold") != null) return@transaction "DEFERRED"
             requireGuard(cumulativeMs >= ((c["observed_used_ms"] as? Number)?.toLong() ?: 0), "STALE_STATE")
             db.run("UPDATE play_cycle SET observed_used_ms=? WHERE id=?", cumulativeMs, cycleId)
-            exhausted = cumulativeMs >= Rules.BUDGET_MS
+            exhausted = cumulativeMs >= c.long("budget_ms")
             "APPLIED"
         }
         return if (exhausted) threshold(sessionId, cycleId, generation, "usage:$cycleId:$generation") else result
@@ -34,7 +34,7 @@ internal class SystemEvents(private val core: PolicyCoordinator) {
                 platform, sessionId, eventKey, generation, result, clock.now().wallMs)
             if (!valid) return@transaction result
             val session = s!!; val config = JSONObject(session.string("config_snapshot_json")); val paper = opaqueId(); val now = clock.now()
-            db.run("UPDATE play_cycle SET status='EXHAUSTED',exhausted_at_ms=?,observed_used_ms=CASE WHEN measurement_precision='threshold_only' THEN NULL ELSE MAX(COALESCE(observed_used_ms,0),?) END WHERE id=?", now.wallMs, Rules.BUDGET_MS, cycleId)
+            db.run("UPDATE play_cycle SET status='EXHAUSTED',exhausted_at_ms=?,observed_used_ms=CASE WHEN measurement_precision='threshold_only' THEN NULL ELSE MAX(COALESCE(observed_used_ms,0),?) END WHERE id=?", now.wallMs, c!!.long("budget_ms"), cycleId)
             db.run("INSERT INTO paper(id,session_id,source_cycle_id,rule_version,bundle_id,seed,school_stage,grade_tag,status,created_at_ms) VALUES(?,?,?,?,?,?,?,?,'PREPARING',?)",
                 paper, sessionId, cycleId, Rules.VERSION, core.bank.id, opaqueId(), config.getString("schoolStage"), config.nullableString("gradeTag"), now.wallMs)
             db.run("UPDATE control_session SET phase='EXAM',health='PENDING',current_paper_id=? WHERE id=?", paper, sessionId)
@@ -90,7 +90,7 @@ internal class SystemEvents(private val core: PolicyCoordinator) {
                             db.run("UPDATE control_session SET runtime_hold='CLOCK_UNTRUSTED',health='DEGRADED' WHERE id=?", s.string("id"))
                             store.bump(s.string("id")); store.audit("CLOCK_UNTRUSTED")
                         }
-                    } else if (elapsed >= Rules.REST_MS && s.optionalString("runtime_hold") != "CLOCK_UNTRUSTED") {
+                    } else if (elapsed >= rest.long("duration_ms") && s.optionalString("runtime_hold") != "CLOCK_UNTRUSTED") {
                         val key = "rest-expired:${rest.string("id") }"
                         db.run("UPDATE rest_session SET status='EXPIRED',release_grant_key=?,finished_at_ms=? WHERE id=? AND status='ACTIVE'", key, now.wallMs, rest.string("id"))
                         store.prepareCycle(s.string("id"), "rest_expired", key); store.bump(s.string("id")); store.audit("REST_EXPIRED")
@@ -105,7 +105,7 @@ internal class SystemEvents(private val core: PolicyCoordinator) {
         }
         preparePaper()
         val s = db.transaction { store.session() }; val c = s?.let { db.transaction { store.cycle(it) } }
-        if (s?.string("phase") == "PLAYING" && c != null && ((c["observed_used_ms"] as? Number)?.toLong() ?: 0) >= Rules.BUDGET_MS)
+        if (s?.string("phase") == "PLAYING" && c != null && ((c["observed_used_ms"] as? Number)?.toLong() ?: 0) >= c.long("budget_ms"))
             threshold(s.string("id"), c.string("id"), c.int("monitor_generation"), "usage:${c.string("id")}:${c.int("monitor_generation")}")
         if (core.autoApplyPolicies) core.drainPolicyOperations(forceRetry)
         refreshPlatformObservation()

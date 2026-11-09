@@ -57,6 +57,8 @@ class MainActivity : Activity() {
     private var mode="standard"
     private var selection=""
     private var selectedCount=0
+    private var entertainmentMinutesDraft = 20
+    private var restMinutesDraft = 60
     private var draftDirty=false
     private var draftLoaded=false
     private var answerDraft=""
@@ -119,7 +121,10 @@ class MainActivity : Activity() {
         rpc("getConfiguration",showErrors=false){c->
             if(c.optString("code")=="OK") {config=c.optJSONObject("result")?:JSONObject();if(!draftLoaded || !draftDirty){
                 stage=config.optString("schoolStage","primary");scenario=config.optString("deviceScenario","child_own");mode=config.optString("controlMode","standard")
-                selection=config.optString("selectedAppSetId","");selectedCount=config.optInt("selectedApplicationCount",0);draftLoaded=true
+                selection=config.optString("selectedAppSetId","");selectedCount=config.optInt("selectedApplicationCount",0)
+                entertainmentMinutesDraft = config.optInt("entertainmentMinutes", 20)
+                restMinutesDraft = config.optInt("restMinutes", 60)
+                draftLoaded=true
             }}
             rpc("getParentStatus",showErrors=false){p->hasParent=p.optJSONObject("result")?.optBoolean("configured")==true
                 rpc("getCapabilities",showErrors=false){capa->capabilities=capa.optJSONObject("result")?:JSONObject();refreshing=false;loaded=true;refreshSnapshot(true)}
@@ -153,7 +158,7 @@ class MainActivity : Activity() {
         if(screen=="history" && to!="history"){historyAuthorized=false;records=JSONArray()}
         screen=to;message="";renderKey="";render();if(to=="parent")refreshAll()
     }
-    private fun key()=listOf(screen,loaded,busy,phase(),state.optString("health"),hold(),paper.optInt("revision"),stage,scenario,mode,selectedCount,hasParent,historyAuthorized,missing().joinToString(),message).joinToString("|")
+    private fun key()=listOf(screen,loaded,busy,phase(),state.optString("health"),hold(),paper.optInt("revision"),stage,scenario,mode,selectedCount,entertainmentMinutesDraft,restMinutesDraft,budgetSeconds(),restDurationSeconds(),hasParent,historyAuthorized,missing().joinToString(),message).joinToString("|")
     private fun render(force:Boolean=false) {
         if(!::root.isInitialized)return
         val next=key();if(!force && next==renderKey){updateLive();return};renderKey=next
@@ -226,7 +231,7 @@ class MainActivity : Activity() {
             when {phase() in setOf("EXAM","RESTING")->navigate("learn");phase() in setOf("ARMING_PLAY","STOPPING") || hold().isNotEmpty()->reconcile();!config.optBoolean("configured") || !hasParent || missing().isNotEmpty() || phase()=="PLAYING"->navigate("parent");else->startControl()}
         });hero.addView(inner,FrameLayout.LayoutParams(-1,-2));add(hero);gap(14)
         val rules=ui.row().apply{background=Spring.rounded(Spring.white,dp(22).toFloat());setPadding(dp(4),dp(16),dp(4),dp(16))}
-        for((icon,title,labelText) in listOf(Triple("game","20 分钟","娱乐"),Triple("book","6 题起","小练习"),Triple("clock","60 分钟","可选休息"))){
+        for((icon,title,labelText) in listOf(Triple("game",durationLabel(budgetSeconds()),"娱乐"),Triple("book","6 题起","小练习"),Triple("clock",durationLabel(restDurationSeconds()),"可选休息"))){
             rules.addView(ui.column().apply{gravity=Gravity.CENTER;layoutParams=LinearLayout.LayoutParams(0,-2,1f);addView(ui.icon(icon,Spring.greenDark,23));addView(ui.gap(8));addView(ui.text(title,13f,Spring.ink,true).apply{gravity=Gravity.CENTER});addView(ui.gap(3));addView(ui.text(labelText,11f,Spring.secondary).apply{gravity=Gravity.CENTER})})
         };rules.contentDescription="使用约定，点按了解规则";rules.setOnClickListener{showRules()};add(rules);gap(14)
         add(ui.card(0).apply{addView(ui.setting("apps","受管应用",if(selectedCount>0)"已选择 $selectedCount 个" else "等待家长选择"){navigate("parent")});addView(ui.separator());addView(ui.setting("book","学习阶段",stageLabel()){navigate("parent")})})
@@ -239,11 +244,14 @@ class MainActivity : Activity() {
     private fun homeTime()=when(phase()){
         "EXAM"->"${paper.optInt("correctCount")} / ${paper.optInt("questionCount",6)}"
         "RESTING"->if(state.isNull("restRemainingSeconds"))"待核对" else formatTime(state.optInt("restRemainingSeconds"))
-        "PLAYING"->if(state.isNull("observedUsedSeconds") || state.optString("measurementPrecision")=="threshold_only")"计时中" else formatTime((1200-state.optInt("observedUsedSeconds")).coerceAtLeast(0))
-        "ARMING_PLAY"->"准备中";"STOPPING"->"清理中";else->"20:00"
+        "PLAYING"->if(state.isNull("observedUsedSeconds") || state.optString("measurementPrecision")=="threshold_only")"计时中" else formatTime((budgetSeconds()-state.optInt("observedUsedSeconds")).coerceAtLeast(0))
+        "ARMING_PLAY"->"准备中";"STOPPING"->"清理中";else->formatTime(budgetSeconds())
     }
     private fun homeCaption()=when(phase()){"EXAM"->"完成练习后，恢复一段娱乐时间";"RESTING"->"不用一直关屏，必要功能仍可使用";"PLAYING"->"只计算受管应用使用，锁屏会暂停";"ARMING_PLAY"->"正在核对系统计量和放行状态";"STOPPING"->"等待本应用的限制清理完成";else->"受管应用共享这一段时间"}
-    private fun updateLive(){liveTime?.text=if(screen=="learn" && phase()=="RESTING")restTime() else homeTime();if(screen=="learn" && phase()=="RESTING")liveRing?.fraction=if(state.isNull("restRemainingSeconds"))0f else state.optInt("restRemainingSeconds")/3600f}
+    private fun updateLive(){liveTime?.text=if(screen=="learn" && phase()=="RESTING")restTime() else homeTime();if(screen=="learn" && phase()=="RESTING")liveRing?.fraction=if(state.isNull("restRemainingSeconds"))0f else state.optInt("restRemainingSeconds") / restDurationSeconds().toFloat()}
+    private fun budgetSeconds() = state.optInt("budgetSeconds", 1200)
+    private fun restDurationSeconds() = state.optInt("restDurationSeconds", 3600)
+    private fun durationLabel(seconds: Int) = (seconds / 60).toString() + " 分钟"
     private fun formatTime(s:Int)="%02d:%02d".format(Locale.ROOT,s.coerceAtLeast(0)/60,s.coerceAtLeast(0)%60)
     private fun restTime()=if(state.isNull("restRemainingSeconds"))"待核对" else formatTime(state.optInt("restRemainingSeconds"))
     private fun stageLabel()=when(stage){"junior"->"初中";"senior"->"高中";else->"小学"}
@@ -312,7 +320,7 @@ class MainActivity : Activity() {
         val clock=FrameLayout(this).apply{layoutParams=LinearLayout.LayoutParams(dp(244),dp(244)).apply{gravity=Gravity.CENTER_HORIZONTAL}}
         liveRing=SpringRing(this);clock.addView(liveRing,FrameLayout.LayoutParams(-1,-1))
         clock.addView(ui.column().apply{gravity=Gravity.CENTER;liveTime=ui.text(restTime(),49f,Spring.ink,true).apply{gravity=Gravity.CENTER};addView(liveTime);addView(ui.gap(8));addView(ui.text(if(state.isNull("restRemainingSeconds"))"需要家长核对时间" else "剩余休息时间",13f,Spring.secondary).apply{gravity=Gravity.CENTER})},FrameLayout.LayoutParams(-1,-1));add(clock);gap(22)
-        add(ui.text("休息结束后，恢复 20 分钟娱乐",13f,Spring.secondary).apply{gravity=Gravity.CENTER});gap(24)
+        add(ui.text("休息结束后，恢复 " + durationLabel(budgetSeconds()) + "娱乐",13f,Spring.secondary).apply{gravity=Gravity.CENTER});gap(24)
         add(ui.row().apply{background=Spring.rounded(Spring.greenLight,dp(18).toFloat());setPadding(dp(18),dp(17),dp(18),dp(17));addView(ui.icon("leaf",Spring.greenDark,24));addView(ui.text("看看远处，活动一下身体",14f,Spring.greenDark).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(12)}})})
         if(state.optString("restReason")=="paper_limit"){gap(12);add(ui.text("本轮题量达到 100 题，休息后再继续。",12f,Spring.secondary).apply{gravity=Gravity.CENTER})}
         if(hold().isNotEmpty()){gap(12);add(ui.text(errorText(hold()),13f,Spring.amber).apply{gravity=Gravity.CENTER})}
@@ -326,9 +334,15 @@ class MainActivity : Activity() {
             addView(ui.compactSetting("phone","使用场景",scenarioLabel(),!active()){choose("使用场景",listOf("child_own" to "孩子自己的手机","parent_loan" to "家长临时借出"),scenario){scenario=it;draftDirty=true;render(true)}})
             addView(ui.separator());addView(ui.compactSetting("book","学习阶段",stageLabel(),!active()){choose("学习阶段",listOf("primary" to "小学","junior" to "初中","senior" to "高中"),stage){stage=it;draftDirty=true;render(true)}})
             addView(ui.separator());addView(ui.compactSetting("apps","受管应用",if(selectedCount>0)"已选择 $selectedCount 个" else "请选择娱乐应用",!active()){pickApps()})
+            val entertainment = if (active()) budgetSeconds() / 60 else entertainmentMinutesDraft
+            val rest = if (active()) restDurationSeconds() / 60 else restMinutesDraft
+            addView(ui.separator())
+            addView(ui.compactSetting("clock", "时间设置", "娱乐 ${entertainment} 分 / 休息 ${rest} 分", !active()) {
+                showDurationSettings()
+            })
             if(capabilities.optBoolean("supportsManagedMode")){addView(ui.separator());addView(ui.compactSetting("shield","管控方式",if(mode=="managed")"专用受管设备" else "普通模式",!active()){choose("管控方式",listOf("standard" to "普通模式","managed" to "专用受管设备"),mode){mode=it;draftDirty=true;render(true)}})}
         })
-        if(active()){gap(8);add(ui.text("本次守护进行中。结束后可调整学段和受管应用。",12f,Spring.secondary).apply{setPadding(dp(6),0,dp(6),0)})}
+        if(active()){gap(8);add(ui.text("本次守护进行中。结束后可调整时长、学段和受管应用。",12f,Spring.secondary).apply{setPadding(dp(6),0,dp(6),0)})}
         gap(18);add(ui.section("安全与权限"))
         add(ui.card(0).apply{
             addView(ui.compactSetting("lock","家长密码",if(hasParent)"已设置" else "请设置独立管理密码"){if(hasParent)showRecoveryOptions() else initializePassword()})
@@ -352,11 +366,66 @@ class MainActivity : Activity() {
             addView(quietAction("结束本次守护",Spring.red){endControl()})
         }
     }
+    private fun showDurationSettings() {
+        showSheet("时间设置", "以整分钟设置。确定后，在家长中心保存，下次开启守护时生效。") { content, dialog ->
+            val entertainment = minuteInput(content, "每段娱乐", entertainmentMinutesDraft)
+            val rest = minuteInput(content, "每次休息", restMinutesDraft)
+            val error = ui.text("", 13f, Spring.red).apply { visibility = View.GONE }
+            content.addView(error)
+            content.addView(ui.action("确定时长") {
+                val playValue = entertainment.text.toString().toIntOrNull()
+                val restValue = rest.text.toString().toIntOrNull()
+                if (playValue == null || restValue == null || playValue !in 1..120 || restValue !in 1..120) {
+                    error.text = "请输入 1–120 的整数分钟。"
+                    error.visibility = View.VISIBLE
+                    return@action
+                }
+                entertainmentMinutesDraft = playValue
+                restMinutesDraft = restValue
+                draftDirty = true
+                dialog.dismiss()
+                render(true)
+            })
+            content.addView(quietAction("取消") { dialog.dismiss() })
+        }
+    }
+
+    private fun minuteInput(content: LinearLayout, label: String, initial: Int): EditText {
+        content.addView(ui.text(label + "（分钟）", 15f, Spring.ink, true))
+        content.addView(ui.gap(8))
+        val field = input(label + "分钟数", max = 12).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            gravity = Gravity.CENTER
+            setSelectAllOnFocus(true)
+            setText(initial.toString())
+            layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                setMargins(dp(8), 0, dp(8), 0)
+            }
+        }
+        val row = ui.row()
+        for (delta in listOf(-1, 1)) {
+            if (delta == 1) row.addView(field)
+            val symbol = if (delta < 0) "−" else "+"
+            val button = ui.action(symbol, primary = false) {
+                val current = (field.text.toString().toIntOrNull() ?: initial).coerceIn(1, 120)
+                field.setText((current + delta).coerceIn(1, 120).toString())
+            }.apply {
+                contentDescription = label + if (delta < 0) "减少 1 分钟" else "增加 1 分钟"
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(54))
+            }
+            row.addView(button)
+        }
+        content.addView(row)
+        content.addView(ui.gap(16))
+        return field
+    }
+
     private fun pickApps(){
         rpc("pickManagedApplications"){r->if(r.optString("code")=="OK"){val result=r.getJSONObject("result");selection=result.getString("selectionId");selectedCount=result.getInt("count");draftDirty=true;render(true)}}
     }
     private fun saveSettings(){parent("saveConfiguration","保存本机设置"){ticket->
-        command("saveConfiguration",obj("authorizationTicket" to ticket,"expectedConfigRevision" to config.optInt("revision"),"schoolStage" to stage,"gradeTag" to null,"deviceScenario" to scenario,"controlMode" to mode,"selectedAppSetId" to selection)){r->
+        command("saveConfiguration",obj("authorizationTicket" to ticket,"expectedConfigRevision" to config.optInt("revision"),"schoolStage" to stage,"gradeTag" to null,"deviceScenario" to scenario,"controlMode" to mode,"selectedAppSetId" to selection,
+            "entertainmentMinutes" to entertainmentMinutesDraft, "restMinutes" to restMinutesDraft)){r->
             if(r.optString("code")=="OK"){draftDirty=false;config.put("configured",true);config.put("revision",r.optJSONObject("result")?.optInt("configRevision")?:config.optInt("revision"));navigate("home");refreshAll()}
         }
     }}
@@ -467,13 +536,14 @@ class MainActivity : Activity() {
         }
     }
     private fun confirmRest(){
-        showSheet("休息也是一种进步","现在开始休息 60 分钟，本轮练习会结束。休息到期后恢复一段娱乐时间，不用重新完成旧试卷。"){content,d->
-            content.addView(ui.action("开始休息 60 分钟"){d.dismiss();command("requestRest",paperPayload())});content.addView(quietAction("继续这一轮练习"){d.dismiss()})
+        val duration = durationLabel(restDurationSeconds())
+        showSheet("休息也是一种进步","现在开始休息 $duration，本轮练习会结束。休息到期后恢复一段娱乐时间，不用重新完成旧试卷。"){content,d->
+            content.addView(ui.action("开始休息 $duration"){d.dismiss();command("requestRest",paperPayload())});content.addView(quietAction("继续这一轮练习"){d.dismiss()})
         }
     }
     private fun showRules(){
         showSheet("一个简单的约定","一起约定，慢慢养成。"){content,d->
-            val rules=listOf("每段娱乐 20 分钟" to "只计算所选应用的实际使用，锁屏会暂停计量。","每轮从 6 题开始" to "英语、语文、数学各两题。答错一次追加两题，订正原题后再继续。","也可以选择休息" to "主动休息或题量达到 100 题后，休息 60 分钟。必要功能仍可使用。","由家长把握节奏" to "完成整卷或休息结束后恢复一段额度。每日娱乐总量默认不设上限，家长可以放行或结束守护。")
+            val rules=listOf(("每段娱乐 " + durationLabel(budgetSeconds())) to "只计算所选应用的实际使用，锁屏会暂停计量。","每轮从 6 题开始" to "英语、语文、数学各两题。答错一次追加两题，订正原题后再继续。","也可以选择休息" to ("主动休息或题量达到 100 题后，休息 " + durationLabel(restDurationSeconds()) + "。必要功能仍可使用。"),"由家长把握节奏" to "完成整卷或休息结束后恢复一段额度。每日娱乐总量默认不设上限，家长可以放行或结束守护。")
             rules.forEach{(a,b)->content.addView(ui.text(a,16f,Spring.ink,true));content.addView(ui.gap(6));content.addView(ui.text(b,13f,Spring.secondary));content.addView(ui.gap(20))}
             content.addView(ui.action("知道了"){d.dismiss()})
         }

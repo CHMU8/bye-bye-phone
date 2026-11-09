@@ -15,6 +15,8 @@ fun Row.int(key: String): Int = long(key).toInt()
 fun Row.bytes(key: String): ByteArray = this[key] as? ByteArray ?: throw GuardFailure("STORAGE_UNAVAILABLE")
 
 object RuntimeSchema {
+    const val CURRENT_VERSION = 2
+
     val EXTRA_STATEMENTS = listOf(
         "ALTER TABLE policy_operation ADD COLUMN next_retry_mono_ms INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE policy_operation ADD COLUMN retry_boot_id TEXT",
@@ -48,12 +50,29 @@ object RuntimeSchema {
     )
     fun initialize(db: SqlDatabase, baseSchema: String, wallMs: Long) {
         db.transaction {
-            baseSchema.lineSequence().filterNot { it.trimStart().startsWith("--") }
-                .joinToString("\n").split(';').map { it.trim() }.filter { it.isNotEmpty() }
-                .forEach { db.execute(it) }
+            executeScript(db, baseSchema)
             EXTRA_STATEMENTS.forEach { db.execute(it) }
             db.run("INSERT INTO schema_migration(version,migration_hash,applied_at_ms) VALUES(1,?,?)",
                 sha256(baseSchema + EXTRA_STATEMENTS.joinToString(";")), wallMs)
         }
+    }
+
+    fun version(db: SqlDatabase): Int = db.one("SELECT MAX(version) AS version FROM schema_migration")!!.int("version")
+
+    fun migrateToV2(db: SqlDatabase, migration: String, wallMs: Long) {
+        requireGuard(db.one("PRAGMA foreign_keys")?.long("foreign_keys") == 0L, "STORAGE_UNAVAILABLE")
+        db.transaction {
+            requireGuard(version(db) == 1, "STORAGE_UNAVAILABLE")
+            executeScript(db, migration)
+            requireGuard(db.query("PRAGMA foreign_key_check").isEmpty(), "STORAGE_UNAVAILABLE")
+            db.run("INSERT INTO schema_migration(version,migration_hash,applied_at_ms) VALUES(?,?,?)",
+                CURRENT_VERSION, sha256(migration), wallMs)
+        }
+    }
+
+    private fun executeScript(db: SqlDatabase, sql: String) {
+        sql.lineSequence().filterNot { it.trimStart().startsWith("--") }
+            .joinToString("\n").split(';').map { it.trim() }.filter { it.isNotEmpty() }
+            .forEach { db.execute(it) }
     }
 }

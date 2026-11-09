@@ -22,6 +22,14 @@ internal class ControlStore(val db: SqlDatabase, val clock: TimeAuthority) {
         val cycle = session?.let(::cycle)
         val paper = session?.let(::paper)
         val rest = session?.let(::rest)
+        val sessionConfig = session?.let { JSONObject(it.string("config_snapshot_json")) }
+        val savedConfig = if (session == null) config() else null
+        val entertainmentMinutes = sessionConfig?.optInt("entertainmentMinutes", Rules.DEFAULT_ENTERTAINMENT_MINUTES)
+            ?: savedConfig?.int("entertainment_minutes") ?: Rules.DEFAULT_ENTERTAINMENT_MINUTES
+        val restMinutes = sessionConfig?.optInt("restMinutes", Rules.DEFAULT_REST_MINUTES)
+            ?: savedConfig?.int("rest_minutes") ?: Rules.DEFAULT_REST_MINUTES
+        val budgetMs = cycle?.long("budget_ms") ?: entertainmentMinutes * Rules.MILLIS_PER_MINUTE
+        val restDurationMs = rest?.long("duration_ms") ?: restMinutes * Rules.MILLIS_PER_MINUTE
         val platform = session?.let { db.one("SELECT * FROM platform_snapshot WHERE session_id=?", it.string("id")) }
         val operation = session?.let { db.one("SELECT id,last_error_code FROM policy_operation WHERE session_id=? AND status IN ('QUEUED','EXECUTING','FAILED') ORDER BY rowid LIMIT 1", it.string("id")) }
         var hold = session?.optionalString("runtime_hold")
@@ -30,7 +38,7 @@ internal class ControlStore(val db: SqlDatabase, val clock: TimeAuthority) {
             val now = clock.now()
             val elapsed = now.monotonicMs - rest.long("started_monotonic_ms")
             if (rest.string("boot_session_id") == now.bootId && elapsed >= 0 && hold != "CLOCK_UNTRUSTED") {
-                remaining = ((Rules.REST_MS - elapsed).coerceAtLeast(0) + 999) / 1000
+                remaining = ((restDurationMs - elapsed).coerceAtLeast(0) + 999) / 1000
             } else hold = "CLOCK_UNTRUSTED"
         }
         val usedMs = cycle?.get("observed_used_ms") as? Number
@@ -39,7 +47,7 @@ internal class ControlStore(val db: SqlDatabase, val clock: TimeAuthority) {
             "phase" to (session?.string("phase") ?: "IDLE"), "health" to (session?.string("health") ?: "PENDING"),
             "runtimeHold" to hold, "ruleVersion" to Rules.VERSION,
             "cycleId" to cycle?.string("id"), "paperId" to paper?.string("id"), "restId" to rest?.string("id"),
-            "budgetSeconds" to Rules.BUDGET_MS / 1000,
+            "budgetSeconds" to budgetMs / 1000, "restDurationSeconds" to restDurationMs / 1000,
             "observedUsedSeconds" to usedMs?.toLong()?.div(1000),
             "measurementPrecision" to (cycle?.string("measurement_precision") ?: "threshold_only"),
             "questionCount" to paper?.int("question_count"), "correctCount" to paper?.int("correct_count"),
@@ -74,9 +82,10 @@ internal class ControlStore(val db: SqlDatabase, val clock: TimeAuthority) {
         db.run("UPDATE policy_operation SET status='CANCELLED',updated_at_ms=? WHERE session_id=? AND status IN ('QUEUED','EXECUTING','FAILED')", clock.now().wallMs, sessionId)
         val ordinal = db.one("SELECT COALESCE(MAX(ordinal),0) AS n FROM play_cycle WHERE session_id=?", sessionId)!!.int("n") + 1
         val id = opaqueId()
+        val config = JSONObject(session.string("config_snapshot_json"))
+        val budgetMs = config.optInt("entertainmentMinutes", Rules.DEFAULT_ENTERTAINMENT_MINUTES) * Rules.MILLIS_PER_MINUTE
         db.run("INSERT INTO play_cycle(id,session_id,ordinal,budget_ms,observed_used_ms,measurement_precision,grant_source,grant_key,monitor_generation,status,prepared_at_ms) VALUES(?,?,?,?,0,?,?,?,?, 'PREPARING',?)",
-            id, sessionId, ordinal, Rules.BUDGET_MS,
-            JSONObject(session.string("config_snapshot_json")).getString("measurementPrecision"), source, grantKey, ordinal, clock.now().wallMs)
+            id, sessionId, ordinal, budgetMs, config.getString("measurementPrecision"), source, grantKey, ordinal, clock.now().wallMs)
         db.run("UPDATE play_cycle SET observed_used_ms=NULL WHERE id=? AND measurement_precision='threshold_only'", id)
         db.run("UPDATE control_session SET phase='ARMING_PLAY',health='PENDING',runtime_hold=NULL,current_cycle_id=?,current_paper_id=NULL,current_rest_id=NULL WHERE id=?", id, sessionId)
         val updated = db.one("SELECT * FROM control_session WHERE id=?", sessionId)!!
@@ -93,15 +102,19 @@ internal class ControlStore(val db: SqlDatabase, val clock: TimeAuthority) {
         db.run("UPDATE platform_snapshot SET desired_restriction=?,observed_restriction='unknown',verification_level='requested',state_version=?,last_checked_at_ms=? WHERE session_id=?", restriction, version(), now.wallMs, sessionId)
     }
 
-    fun startRest(session: Row, paper: Row, reason: String) {
-        if (db.one("SELECT id FROM rest_session WHERE source_paper_id=?", paper.string("id")) != null) return
+    fun startRest(session: Row, paper: Row, reason: String): Long {
+        val existing = db.one("SELECT duration_ms FROM rest_session WHERE source_paper_id=?", paper.string("id"))
+        if (existing != null) return existing.long("duration_ms")
+        val config = JSONObject(session.string("config_snapshot_json"))
+        val durationMs = config.optInt("restMinutes", Rules.DEFAULT_REST_MINUTES) * Rules.MILLIS_PER_MINUTE
         val now = clock.now()
         val id = opaqueId()
         db.run("UPDATE paper SET status=?,closed_at_ms=? WHERE id=?", if (reason == "paper_limit") "CAPPED" else "ABANDONED_REST", now.wallMs, paper.string("id"))
         db.run("INSERT INTO rest_session(id,session_id,source_paper_id,trigger_reason,duration_ms,started_wall_ms,started_monotonic_ms,boot_session_id,expected_wall_deadline_ms,status) VALUES(?,?,?,?,?,?,?,?,?,'ACTIVE')",
-            id, session.string("id"), paper.string("id"), reason, Rules.REST_MS, now.wallMs, now.monotonicMs, now.bootId, now.wallMs + Rules.REST_MS)
+            id, session.string("id"), paper.string("id"), reason, durationMs, now.wallMs, now.monotonicMs, now.bootId, now.wallMs + durationMs)
         db.run("UPDATE control_session SET phase='RESTING',current_rest_id=? WHERE id=?", id, session.string("id"))
         desired(session.string("id"), "restricted")
+        return durationMs
     }
 
     fun assertPaperIntegrity(paperId: String) {

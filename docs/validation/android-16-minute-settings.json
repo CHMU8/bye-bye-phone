@@ -1,0 +1,186 @@
+{
+  "date": "2026-11-09",
+  "version": "0.3.0-preview",
+  "apkSha256": "b304e6d16213d361f8f34112767650961e7ad603f218dfcfe7e6d78755461a0a",
+  "thresholdMode": "natural Android UsageEvents; no injected usage threshold or rest time",
+  "automated": {
+    "kotlinTestsPassed": 49,
+    "contentToolTestsPassed": 4,
+    "apkBuildPassed": true,
+    "androidLintPassed": true,
+    "vitePreviewBuildPassed": true
+  },
+  "v1ActiveRestMigrationOnEmulator": {
+    "apkSha256": "cb9a752dbd592e9c24b7207e2741bb96e4ab773141c2be5031c93dc476236fbc",
+    "setup": "The old rest state was prepared with a debug threshold; the upgraded countdown was read from the migrated state.",
+    "case": {
+      "at": "2026-11-09T20:05:18+08:00",
+      "case": "v1_upgrade_keeps_active_rest_and_defaults",
+      "passed": true,
+      "priorRemainingSeconds": 3600,
+      "currentRemainingSeconds": 3599,
+      "sameRest": true,
+      "defaults": [
+        20,
+        60
+      ]
+    }
+  },
+  "physicalBeforeForegroundFix": {
+    "apkSha256": "53ca86fefcc62c1f9698138fd4765cf6d2b97e4806900d2effb2f6ecca823bdd",
+    "case": {
+      "at": "2026-11-09T20:28:47+08:00",
+      "case": "immediate_visible_exam_overlay",
+      "passed": false,
+      "restriction": "unknown",
+      "verification": "api_accepted"
+    }
+  },
+  "emulator": {
+    "mode": "emulator",
+    "apkSha256": "b304e6d16213d361f8f34112767650961e7ad603f218dfcfe7e6d78755461a0a",
+    "cases": [
+      {
+        "at": "2026-11-09T20:32:25+08:00",
+        "case": "existing_configuration_readable",
+        "passed": true,
+        "defaults": [
+          20,
+          60
+        ]
+      },
+      {
+        "at": "2026-11-09T20:32:36+08:00",
+        "case": "normal_parent_ui_saves_both_values",
+        "passed": true,
+        "minutes": [
+          1,
+          1
+        ]
+      },
+      {
+        "at": "2026-11-09T20:32:48+08:00",
+        "case": "fixtures_share_one_minute_of_actual_usage",
+        "passed": true,
+        "appASeconds": 4,
+        "appBSeconds": 8
+      },
+      {
+        "at": "2026-11-09T20:33:40+08:00",
+        "case": "one_minute_naturally_enters_exam",
+        "passed": true,
+        "lastPlayingSeconds": 59,
+        "observedSeconds": 61,
+        "questionCount": 6
+      },
+      {
+        "at": "2026-11-09T20:33:40+08:00",
+        "case": "immediate_visible_exam_overlay",
+        "passed": true,
+        "restriction": "restricted",
+        "verification": "api_accepted"
+      },
+      {
+        "at": "2026-11-09T20:33:41+08:00",
+        "case": "rest_shield_visible_on_managed_app",
+        "passed": true,
+        "remainingSeconds": 60
+      },
+      {
+        "at": "2026-11-09T20:34:44+08:00",
+        "case": "one_minute_rest_releases_and_starts_one_new_cycle",
+        "passed": true,
+        "elapsedSeconds": 61.2,
+        "lastRestSeconds": 0,
+        "newBudgetSeconds": 60,
+        "newUsageStarted": true,
+        "overlayRemoved": true
+      }
+    ],
+    "cleanup": {
+      "guardEnded": true,
+      "originalConfigurationRestored": true,
+      "temporaryAccessibilityRestored": true,
+      "otherAccessibilityEntriesPreserved": true,
+      "temporaryFixturesRemoved": true
+    },
+    "model": "sdk_gphone64_arm64",
+    "android": "16"
+  },
+  "physical": {
+    "mode": "physical",
+    "apkSha256": "b304e6d16213d361f8f34112767650961e7ad603f218dfcfe7e6d78755461a0a",
+    "cases": [
+      {
+        "at": "2026-11-09T20:36:58+08:00",
+        "case": "v1_upgrade_keeps_parent_configuration_and_defaults",
+        "passed": true,
+        "defaults": [
+          20,
+          60
+        ]
+      },
+      {
+        "at": "2026-11-09T20:37:08+08:00",
+        "case": "parent_authorized_save_sets_both_values",
+        "passed": true,
+        "minutes": [
+          1,
+          1
+        ]
+      },
+      {
+        "at": "2026-11-09T20:37:23+08:00",
+        "case": "fixtures_share_one_minute_of_actual_usage",
+        "passed": true,
+        "appASeconds": 4,
+        "appBSeconds": 8
+      },
+      {
+        "at": "2026-11-09T20:38:17+08:00",
+        "case": "one_minute_naturally_enters_exam",
+        "passed": true,
+        "lastPlayingSeconds": 59,
+        "observedSeconds": 62,
+        "questionCount": 6
+      },
+      {
+        "at": "2026-11-09T20:38:17+08:00",
+        "case": "immediate_visible_exam_overlay",
+        "passed": true,
+        "restriction": "restricted",
+        "verification": "api_accepted"
+      },
+      {
+        "at": "2026-11-09T20:38:18+08:00",
+        "case": "system_home_uncovered_during_exam",
+        "passed": true
+      },
+      {
+        "at": "2026-11-09T20:38:20+08:00",
+        "case": "rest_shield_visible_on_managed_app",
+        "passed": true,
+        "remainingSeconds": 59
+      },
+      {
+        "at": "2026-11-09T20:39:22+08:00",
+        "case": "one_minute_rest_releases_and_starts_one_new_cycle",
+        "passed": true,
+        "elapsedSeconds": 61.3,
+        "lastRestSeconds": 0,
+        "newBudgetSeconds": 60,
+        "newUsageStarted": true,
+        "overlayRemoved": true
+      }
+    ],
+    "cleanup": {
+      "guardEnded": true,
+      "originalConfigurationRestored": true,
+      "temporaryAccessibilityRestored": true,
+      "otherAccessibilityEntriesPreserved": true,
+      "temporaryFixturesRemoved": true
+    },
+    "model": "V2241A",
+    "android": "16"
+  }
+}

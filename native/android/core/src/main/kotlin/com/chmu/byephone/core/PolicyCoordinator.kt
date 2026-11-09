@@ -117,11 +117,16 @@ class PolicyCoordinator(
         return JSONArray(String(vault.open(row.bytes("protected_payload")), Charsets.UTF_8)).strings()
     }
     private fun configuration(): JSONObject = db.transaction {
-        val c = store.config() ?: return@transaction obj("configured" to false, "revision" to 0)
+        val c = store.config() ?: return@transaction obj(
+            "configured" to false, "revision" to 0,
+            "entertainmentMinutes" to Rules.DEFAULT_ENTERTAINMENT_MINUTES,
+            "restMinutes" to Rules.DEFAULT_REST_MINUTES,
+        )
         obj("configured" to true, "revision" to c.int("revision"), "schoolStage" to c.string("school_stage"),
             "gradeTag" to c.optionalString("grade_tag"), "deviceScenario" to c.string("device_scenario"), "controlMode" to c.string("control_mode"),
             "selectedAppSetId" to c.optionalString("selected_app_set_id"), "selectedApplicationCount" to selectionIdentifiers(c.string("selected_app_set_id")).size,
-            "dailyEntertainmentLimitSeconds" to null)
+            "dailyEntertainmentLimitSeconds" to null,
+            "entertainmentMinutes" to c.int("entertainment_minutes"), "restMinutes" to c.int("rest_minutes"))
     }
     private fun saveConfiguration(p: JSONObject): JSONObject {
         requireGuard(store.session() == null, "INVALID_PHASE"); authorize(p, "saveConfiguration")
@@ -132,9 +137,18 @@ class PolicyCoordinator(
         requireGuard(stage in Rules.STAGES && scenario in setOf("child_own", "parent_loan") && mode in setOf("standard", "managed")
             && (grade == null || grade.length in 1..20), "INVALID_ARGUMENT")
         val selection = db.one("SELECT * FROM selected_app_set WHERE id=?", p.requiredString("selectedAppSetId")) ?: throw GuardFailure("INVALID_ARGUMENT")
+        val entertainment = if (p.has("entertainmentMinutes")) p.requiredInt("entertainmentMinutes")
+            else c?.int("entertainment_minutes") ?: Rules.DEFAULT_ENTERTAINMENT_MINUTES
+        val rest = if (p.has("restMinutes")) p.requiredInt("restMinutes")
+            else c?.int("rest_minutes") ?: Rules.DEFAULT_REST_MINUTES
+        requireGuard(entertainment in 1..Rules.MAX_DURATION_MINUTES && rest in 1..Rules.MAX_DURATION_MINUTES,
+            "INVALID_ARGUMENT")
         val revision = (c?.int("revision") ?: 0) + 1
-        db.run("INSERT OR REPLACE INTO app_config(singleton_id,rule_version,school_stage,grade_tag,device_scenario,control_mode,selected_app_set_id,daily_limit_seconds,revision,updated_at_ms) VALUES(1,?,?,?,?,?,?,NULL,?,?)",
-            Rules.VERSION, stage, grade, scenario, mode, selection.string("id"), revision, clock.now().wallMs)
+        db.run("""INSERT OR REPLACE INTO app_config(singleton_id,rule_version,school_stage,grade_tag,device_scenario,
+            control_mode,selected_app_set_id,daily_limit_seconds,revision,updated_at_ms,entertainment_minutes,rest_minutes)
+            VALUES(1,?,?,?,?,?,?,NULL,?,?,?,?)""",
+            Rules.VERSION, stage, grade, scenario, mode, selection.string("id"), revision, clock.now().wallMs,
+            entertainment, rest)
         return obj("configRevision" to revision)
     }
     private fun startSession(p: JSONObject): JSONObject {
@@ -147,7 +161,9 @@ class PolicyCoordinator(
         bank.checkReady(c.string("school_stage"), c.optionalString("grade_tag"))
         val id = opaqueId(); val now = clock.now()
         val config = obj("schoolStage" to c.string("school_stage"), "gradeTag" to c.optionalString("grade_tag"),
-            "deviceScenario" to c.string("device_scenario"), "controlMode" to c.string("control_mode"), "measurementPrecision" to caps.measurementPrecision)
+            "deviceScenario" to c.string("device_scenario"), "controlMode" to c.string("control_mode"),
+            "measurementPrecision" to caps.measurementPrecision,
+            "entertainmentMinutes" to c.int("entertainment_minutes"), "restMinutes" to c.int("rest_minutes"))
         db.run("INSERT INTO control_session(id,rule_version,config_snapshot_json,phase,health,state_version,selected_app_set_id,started_at_ms,updated_at_ms) VALUES(?,?,?,'ARMING_PLAY','PENDING',?,?,?,?)",
             id, Rules.VERSION, config.toString(), store.version() + 1, c.string("selected_app_set_id"), now.wallMs, now.wallMs)
         val cycle = store.prepareCycle(id, "session_start", "session-start:$id")
@@ -211,7 +227,8 @@ class PolicyCoordinator(
     private fun requestRest(p: JSONObject): JSONObject {
         val (s, paper) = activePaper(p)
         db.run("UPDATE paper SET revision=revision+1 WHERE id=?", paper.string("id"))
-        store.startRest(s, paper, "voluntary"); return obj("restSeconds" to 3600)
+        val durationMs = store.startRest(s, paper, "voluntary")
+        return obj("restSeconds" to durationMs / 1000)
     }
     private fun parentRelease(p: JSONObject): JSONObject {
         val s = store.session() ?: throw GuardFailure("INVALID_PHASE"); authorize(p, "parentRelease")

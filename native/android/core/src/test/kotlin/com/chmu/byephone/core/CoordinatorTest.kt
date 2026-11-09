@@ -18,6 +18,16 @@ import kotlin.test.*
 private val root = Path.of(System.getProperty("project.root"))
 private val rawBundle = Files.readString(root.resolve("content/development/bundle.json"))
 private val vectors = JSONObject(Files.readString(root.resolve("docs/spec/acceptance-vectors-v1.json")))
+
+private fun migrateDurations(db: SqlDatabase, now: Long) {
+    db.execute("PRAGMA foreign_keys=OFF")
+    try {
+        val migration = Files.readString(root.resolve("docs/spec/migration-v2-durations.sql"))
+        RuntimeSchema.migrateToV2(db, migration, now)
+    } finally {
+        db.execute("PRAGMA foreign_keys=ON")
+    }
+}
 private class TestClock : TimeAuthority {
     var mono = 1000L; var wall = 1_800_000_000_000L; var boot = "b1"
     override fun now() = ClockMark(wall, mono, boot)
@@ -74,6 +84,7 @@ private class Fixture : AutoCloseable {
     var recoveryCode = ""
     init {
         RuntimeSchema.initialize(db,Files.readString(root.resolve("docs/spec/schema-v1.sql")),clock.wall)
+        migrateDurations(db, clock.wall)
         core=PolicyCoordinator(db,clock,bank,platform,vault,false)
         recoveryCode=ok(core.handle("initializeParentSecret",obj("password" to "613579"))).getString("recoveryCode")
         val selection=core.registerSelection("android", listOf("test.game"))
@@ -257,6 +268,94 @@ class CoordinatorTest {
         f.platform.restricted=true; f.core.reconcile()
         assertEquals("restricted",f.core.snapshot().getString("restrictionStatus"))
     }
+    @Test fun v1UpgradePreservesExistingConfigurationAndActiveRest() {
+        JdbcDatabase(":memory:").use { db ->
+            RuntimeSchema.initialize(db, Files.readString(root.resolve("docs/spec/schema-v1.sql")), 1000)
+            db.run("INSERT INTO selected_app_set VALUES('set','android','selected_apps',?,'hash','1.0.0',1000)",
+                byteArrayOf(1))
+            db.run("""INSERT INTO app_config(singleton_id,rule_version,school_stage,device_scenario,control_mode,
+                selected_app_set_id,revision,updated_at_ms) VALUES(1,'1.0.0','junior','child_own','standard','set',4,1000)""")
+            db.run("INSERT INTO content_bundle VALUES('bank','1','hash','test',1,'active','fixture',1000,1000)")
+            db.run("""INSERT INTO control_session(id,rule_version,config_snapshot_json,phase,health,current_cycle_id,
+                current_paper_id,current_rest_id,selected_app_set_id,started_at_ms,updated_at_ms)
+                VALUES('session','1.0.0',?,'RESTING','ACTIVE','cycle','paper','rest','set',1000,2000)""",
+                obj("schoolStage" to "junior", "controlMode" to "standard", "measurementPrecision" to "estimated").toString())
+            db.run("""INSERT INTO play_cycle(id,session_id,ordinal,budget_ms,observed_used_ms,measurement_precision,
+                grant_source,grant_key,monitor_generation,status,prepared_at_ms)
+                VALUES('cycle','session',1,1200000,1200000,'estimated','session_start','grant',1,'EXHAUSTED',1000)""")
+            db.run("""INSERT INTO paper(id,session_id,source_cycle_id,rule_version,bundle_id,seed,school_stage,status,created_at_ms)
+                VALUES('paper','session','cycle','1.0.0','bank','seed','junior','ABANDONED_REST',2000)""")
+            db.run("""INSERT INTO rest_session(id,session_id,source_paper_id,trigger_reason,duration_ms,started_wall_ms,
+                started_monotonic_ms,boot_session_id,expected_wall_deadline_ms,status)
+                VALUES('rest','session','paper','voluntary',3600000,2000,2000,'b1',3602000,'ACTIVE')""")
+
+            migrateDurations(db, 3000)
+
+            val config = db.one("SELECT * FROM app_config")!!
+            assertEquals("junior", config.string("school_stage"))
+            assertEquals(4, config.int("revision"))
+            assertEquals("set", config.string("selected_app_set_id"))
+            assertEquals(20, config.int("entertainment_minutes"))
+            assertEquals(60, config.int("rest_minutes"))
+            val snapshot = ControlStore(db, TestClock().apply { mono = 3000; wall = 3000 }).snapshot()
+            assertEquals("RESTING", snapshot.getString("phase"))
+            assertEquals("rest", snapshot.getString("restId"))
+            assertEquals(1200, snapshot.getInt("budgetSeconds"))
+            assertEquals(3600, snapshot.getInt("restDurationSeconds"))
+            assertEquals(3599, snapshot.getInt("restRemainingSeconds"))
+            assertEquals("cycle", db.one("SELECT source_cycle_id FROM paper")!!.string("source_cycle_id"))
+            assertEquals(1L, db.one("PRAGMA foreign_keys")!!.long("foreign_keys"))
+            assertTrue(db.query("PRAGMA foreign_key_check").isEmpty())
+        }
+    }
+
+    @Test fun oneMinuteDurationsApplyAtBoundariesAndSurviveCoordinatorReopen() = Fixture().use { f ->
+        f.ok(f.command("endSession", obj("authorizationTicket" to f.ticket("endSession"))))
+        f.core.drainPolicyOperations()
+        val config = f.ok(f.core.handle("getConfiguration"))
+        fun save(entertainment: Any, rest: Any) = f.command("saveConfiguration", obj(
+            "expectedConfigRevision" to config.getInt("revision"), "schoolStage" to config.getString("schoolStage"),
+            "deviceScenario" to config.getString("deviceScenario"), "controlMode" to config.getString("controlMode"),
+            "selectedAppSetId" to config.getString("selectedAppSetId"), "entertainmentMinutes" to entertainment,
+            "restMinutes" to rest, "authorizationTicket" to f.ticket("saveConfiguration"),
+        ))
+        assertEquals("INVALID_ARGUMENT", save(0, 1).getString("code"))
+        assertEquals("INVALID_ARGUMENT", save(1, 1.5).getString("code"))
+        assertEquals("INVALID_ARGUMENT", save(121, 1).getString("code"))
+        val revision = f.ok(save(1, 1)).getInt("configRevision")
+        assertEquals(60, f.core.snapshot().getInt("budgetSeconds"))
+        val started = f.ok(f.command("startSession", obj("configRevision" to revision,
+            "authorizationTicket" to f.ticket("startSession"))))
+        f.core.drainPolicyOperations()
+        val session = started.getString("sessionId")
+        val cycle = started.getString("cycleId")
+        val generation = f.db.one("SELECT monitor_generation FROM play_cycle WHERE id=?", cycle)!!.int("monitor_generation")
+        assertEquals("INVALID_PHASE", save(2, 2).getString("code"))
+        f.core.observeUsage(session, cycle, generation, 59_999)
+        assertEquals("PLAYING", f.core.snapshot().getString("phase"))
+        f.core.observeUsage(session, cycle, generation, 60_000)
+        f.core.drainPolicyOperations()
+        assertEquals("EXAM", f.core.snapshot().getString("phase"))
+        assertEquals(60, f.ok(f.command("requestRest", f.paperPayload())).getInt("restSeconds"))
+
+        f.clock.advance(59_999)
+        f.core = PolicyCoordinator(f.db, f.clock, f.bank, f.platform, f.vault, false)
+        f.core.reconcile()
+        assertEquals("RESTING", f.core.snapshot().getString("phase"))
+        assertEquals(1, f.core.snapshot().getInt("restRemainingSeconds"))
+        f.clock.advance(1)
+        val previousCount = f.count("play_cycle")
+        repeat(2) {
+            f.core.reconcile()
+            f.core.drainPolicyOperations()
+        }
+        val snapshot = f.core.snapshot()
+        assertEquals("PLAYING", snapshot.getString("phase"))
+        assertEquals(60, snapshot.getInt("budgetSeconds"))
+        assertEquals(0, snapshot.getInt("observedUsedSeconds"))
+        assertEquals(previousCount + 1, f.count("play_cycle"))
+    }
+
     @Test fun wallClockChangeDoesNotFinishRest() = Fixture().use { f ->
         f.exam(); f.ok(f.command("requestRest",f.paperPayload())); f.clock.wall+=10*Rules.REST_MS; f.core.reconcile()
         assertEquals("RESTING",f.core.snapshot().getString("phase")); assertEquals(3600,f.core.snapshot().getInt("restRemainingSeconds"))

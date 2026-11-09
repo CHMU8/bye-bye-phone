@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.app.AppOpsManager
 import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -61,8 +62,7 @@ class AndroidPolicy(private val runtime:GuardRuntime):PlatformPolicy {
         val db=runtime.db; val now=runtime.clock.now()
         val old=db.one("SELECT * FROM native_monitor WHERE session_id=?",intent.sessionId)
         if(intent.kind!="CLEAR_OWN_POLICIES" && (old==null || old.int("generation")!=intent.generation)) {
-            val cursor=UsageCursor(now.bootId,now.wallMs,now.monotonicMs,context.packageName,
-                context.getSystemService(PowerManager::class.java).isInteractive,!context.getSystemService(KeyguardManager::class.java).isKeyguardLocked,Rules.BUDGET_MS-intent.remainingMs)
+            val cursor = cursorAt(old, now, packages, intent.budgetMs - intent.remainingMs)
             db.run("INSERT OR REPLACE INTO native_monitor(session_id,cycle_id,generation,protected_selection,desired_restriction,cursor_json,monitor_active,updated_at_ms) VALUES(?,?,?,?,'restricted',?,0,?)",
                 intent.sessionId,intent.cycleId,intent.generation,runtime.vault.seal(JSONArray(packages).toString().toByteArray()),cursor.json().toString(),now.wallMs)
         }
@@ -81,8 +81,21 @@ class AndroidPolicy(private val runtime:GuardRuntime):PlatformPolicy {
                     val failures=dpm.setPackagesSuspended(admin,packages.toTypedArray(),restricted)
                     if(failures.isNotEmpty()) return PolicyReceipt(false,"partial",errorCode="POLICY_APPLY_FAILED")
                 }
-                db.run("UPDATE native_monitor SET desired_restriction=?,updated_at_ms=? WHERE session_id=?",if(restricted) "restricted" else if(intent.kind=="CLEAR_OWN_POLICIES") "clear_own" else "allowed",now.wallMs,intent.sessionId)
-                if(!GuardAccessibilityService.refreshBlocking()) return PolicyReceipt(false,"unknown",errorCode="POLICY_APPLY_FAILED")
+                val cursor = if (intent.kind == "RELEASE_RESTRICTION") {
+                    cursorAt(old, now, packages, intent.budgetMs - intent.remainingMs).json().toString()
+                } else null
+                val desired = when (intent.kind) {
+                    "APPLY_RESTRICTION" -> "restricted"
+                    "CLEAR_OWN_POLICIES" -> "clear_own"
+                    else -> "allowed"
+                }
+                db.run("UPDATE native_monitor SET desired_restriction=?,cursor_json=COALESCE(?,cursor_json),updated_at_ms=? WHERE session_id=?",
+                    desired, cursor, now.wallMs, intent.sessionId)
+                val foreground = if (restricted && intent.mode == "standard" && intent.remainingMs <= 0 &&
+                    old != null && old.int("generation") == intent.generation
+                ) foregroundAtThreshold(old, now, packages, intent.budgetMs) else null
+                if (!GuardAccessibilityService.refreshBlocking(foreground))
+                    return PolicyReceipt(false,"unknown",errorCode="POLICY_APPLY_FAILED")
                 if(intent.kind=="CLEAR_OWN_POLICIES") {
                     db.run("UPDATE native_monitor SET monitor_active=0 WHERE session_id=?",intent.sessionId)
                     context.stopService(Intent(context,GuardService::class.java))
@@ -91,6 +104,40 @@ class AndroidPolicy(private val runtime:GuardRuntime):PlatformPolicy {
         }
         return inspect(intent.sessionId)
     }
+    private fun cursorAt(previous: Row?, now: ClockMark, selected: List<String>, usedMs: Long): UsageCursor {
+        // Lifting a shield can leave the same activity resumed. Replay the foreground
+        // transitions, but start billing at this new cursor rather than during rest.
+        val foreground = try {
+            val prior = previous?.optionalString("cursor_json")?.let(UsageCursor::parse)
+            if (prior != null && prior.bootId == now.bootId && now.wallMs - prior.wallMs in 0L..6 * 3_600_000L) {
+                replayUsage(prior, now, selected).foreground
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+        return UsageCursor(now.bootId, now.wallMs, now.monotonicMs, foreground,
+            context.getSystemService(PowerManager::class.java).isInteractive,
+            !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked, usedMs)
+    }
+
+    private fun foregroundAtThreshold(row: Row, now: ClockMark, selected: List<String>, budgetMs: Long): UsageCursor? {
+        // A quota can expire without a window-state event. Only use a recent native usage sample
+        // that actually reached the quota, and check for any intervening activity changes.
+        return try {
+            val prior = row.optionalString("cursor_json")?.let(UsageCursor::parse) ?: return null
+            if (prior.usedMs < budgetMs || now.monotonicMs - prior.monotonicMs !in 0L..3_000L) return null
+            replayUsage(prior, now, selected).takeIf { it.interactive && it.unlocked && it.foreground != null }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun replayUsage(cursor: UsageCursor, now: ClockMark, selected: List<String>): UsageCursor {
+        val stats = context.getSystemService(UsageStatsManager::class.java)
+        val signals = readUsageSignals(stats, cursor.wallMs, now.wallMs)
+        return UsageMeter.advance(cursor, now, signals, selected.toSet())
+    }
+
     override fun inspect(sessionId:String):PolicyReceipt {
         val row=runtime.db.one("SELECT * FROM native_monitor WHERE session_id=?",sessionId)
         val restriction=if(row?.string("desired_restriction")=="restricted") {

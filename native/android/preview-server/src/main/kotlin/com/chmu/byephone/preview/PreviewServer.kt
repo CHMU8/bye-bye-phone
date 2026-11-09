@@ -52,6 +52,16 @@ fun main(args:Array<String>) {
     Files.setPosixFilePermissions(data,PosixFilePermissions.fromString("rwx------"))
     val path=data.resolve("state.sqlite");val fresh=!Files.exists(path);val db=JdbcDatabase(path.toString());val clock=PreviewClock()
     if(fresh) RuntimeSchema.initialize(db,Files.readString(root.resolve("docs/spec/schema-v1.sql")),clock.now().wallMs)
+    if (RuntimeSchema.version(db) == 1) {
+        db.execute("PRAGMA foreign_keys=OFF")
+        try {
+            val migration = Files.readString(root.resolve("docs/spec/migration-v2-durations.sql"))
+            RuntimeSchema.migrateToV2(db, migration, clock.now().wallMs)
+        } finally {
+            db.execute("PRAGMA foreign_keys=ON")
+        }
+    }
+    requireGuard(RuntimeSchema.version(db) == RuntimeSchema.CURRENT_VERSION, "STORAGE_UNAVAILABLE")
     val core=PolicyCoordinator(db,clock,QuestionBank(Files.readString(root.resolve("content/development/bundle.json")),true),PreviewPolicy(),FileVault(data.resolve("key")))
     val server=HttpServer.create(InetSocketAddress("127.0.0.1",4318),0)
     server.executor=Executors.newSingleThreadExecutor()
@@ -69,10 +79,14 @@ fun main(args:Array<String>) {
                 "requestPlatformAuthorization" -> obj("code" to "OK","result" to obj("previewOnly" to true))
                 "previewExhaustUsage" -> {
                     val s=core.snapshot();val c=db.one("SELECT * FROM play_cycle WHERE id=?",s.getString("cycleId"))!!
-                    core.observeUsage(s.getString("sessionId"),c.string("id"),c.int("monitor_generation"),Rules.BUDGET_MS)
+                    core.observeUsage(s.getString("sessionId"),c.string("id"),c.int("monitor_generation"),c.long("budget_ms"))
                     obj("code" to "OK","snapshot" to core.snapshot())
                 }
-                "previewAdvanceRest" -> { clock.offset+=Rules.REST_MS;core.reconcile();obj("code" to "OK","snapshot" to core.snapshot()) }
+                "previewAdvanceRest" -> {
+                    clock.offset += core.snapshot().getLong("restDurationSeconds") * 1000
+                    core.reconcile()
+                    obj("code" to "OK","snapshot" to core.snapshot())
+                }
                 else -> { if(method=="getSnapshot") core.reconcile();core.handle(method,input) }
             }
         } catch(e:GuardFailure) { obj("code" to e.code) } catch(_:Exception) { obj("code" to "INVALID_ARGUMENT") }

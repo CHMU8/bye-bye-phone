@@ -51,23 +51,7 @@ class GuardService : Service() {
                 val id=state.getString("sessionId")
                 val row=r.db.one("SELECT * FROM native_monitor WHERE session_id=? AND monitor_active=1",id) ?: throw GuardFailure("POLICY_RECOVERY_REQUIRED")
                 val cursor=UsageCursor.parse(row.string("cursor_json")); val now=r.clock.now()
-                val events=getSystemService(UsageStatsManager::class.java).queryEvents(cursor.wallMs,now.wallMs+1) ?: throw GuardFailure("POLICY_RECOVERY_REQUIRED")
-                val signals=mutableListOf<UsageSignal>(); val e=UsageEvents.Event(); var examined=0
-                while(events.hasNextEvent()) {
-                    if(++examined>20000) throw GuardFailure("POLICY_RECOVERY_REQUIRED")
-                    events.getNextEvent(e)
-                    val kind=when(e.eventType) {
-                        UsageEvents.Event.ACTIVITY_RESUMED -> "RESUMED"
-                        UsageEvents.Event.ACTIVITY_PAUSED -> "PAUSED"
-                        UsageEvents.Event.SCREEN_INTERACTIVE -> "SCREEN_ON"
-                        UsageEvents.Event.SCREEN_NON_INTERACTIVE -> "SCREEN_OFF"
-                        UsageEvents.Event.KEYGUARD_SHOWN -> "LOCKED"
-                        UsageEvents.Event.KEYGUARD_HIDDEN -> "UNLOCKED"
-                        else -> null
-                    }
-                    if(kind!=null) signals += UsageSignal(e.timeStamp,kind,e.packageName)
-                    if(signals.size>10000) throw GuardFailure("POLICY_RECOVERY_REQUIRED")
-                }
+                val signals = readUsageSignals(getSystemService(UsageStatsManager::class.java), cursor.wallMs, now.wallMs)
                 val selected=org.json.JSONArray(String(r.vault.open(row.bytes("protected_selection")),Charsets.UTF_8)).strings().toSet()
                 val next=UsageMeter.advance(cursor,now,signals,selected)
                 r.db.run("UPDATE native_monitor SET cursor_json=?,updated_at_ms=? WHERE session_id=? AND cycle_id=? AND generation=?",
@@ -80,6 +64,29 @@ class GuardService : Service() {
         } catch(_:Exception) { try { r.core.markHold("STORAGE_UNAVAILABLE") } catch(_:Exception) { } }
     }
 }
+internal fun readUsageSignals(manager: UsageStatsManager, fromMs: Long, throughMs: Long): List<UsageSignal> {
+    val events = manager.queryEvents(fromMs, throughMs + 1) ?: throw GuardFailure("POLICY_RECOVERY_REQUIRED")
+    val signals = mutableListOf<UsageSignal>()
+    val event = UsageEvents.Event()
+    var examined = 0
+    while (events.hasNextEvent()) {
+        requireGuard(++examined <= 20_000, "POLICY_RECOVERY_REQUIRED")
+        events.getNextEvent(event)
+        val kind = when (event.eventType) {
+            UsageEvents.Event.ACTIVITY_RESUMED -> "RESUMED"
+            UsageEvents.Event.ACTIVITY_PAUSED -> "PAUSED"
+            UsageEvents.Event.SCREEN_INTERACTIVE -> "SCREEN_ON"
+            UsageEvents.Event.SCREEN_NON_INTERACTIVE -> "SCREEN_OFF"
+            UsageEvents.Event.KEYGUARD_SHOWN -> "LOCKED"
+            UsageEvents.Event.KEYGUARD_HIDDEN -> "UNLOCKED"
+            else -> null
+        }
+        if (kind != null) signals += UsageSignal(event.timeStamp, kind, event.packageName)
+        requireGuard(signals.size <= 10_000, "POLICY_RECOVERY_REQUIRED")
+    }
+    return signals
+}
+
 class GuardRecoveryReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         if(intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) return

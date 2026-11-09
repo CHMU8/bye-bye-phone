@@ -7,8 +7,12 @@ import java.util.UUID
 
 object Rules {
     const val VERSION = "1.0.0"
-    const val BUDGET_MS = 1_200_000L
-    const val REST_MS = 3_600_000L
+    const val DEFAULT_ENTERTAINMENT_MINUTES = 20
+    const val DEFAULT_REST_MINUTES = 60
+    const val MAX_DURATION_MINUTES = 120
+    const val MILLIS_PER_MINUTE = 60_000L
+    const val BUDGET_MS = DEFAULT_ENTERTAINMENT_MINUTES * MILLIS_PER_MINUTE
+    const val REST_MS = DEFAULT_REST_MINUTES * MILLIS_PER_MINUTE
     const val INITIAL_COUNT = 6
     const val EXTRA_COUNT = 2
     const val QUESTION_LIMIT = 100
@@ -81,6 +85,7 @@ data class PolicyIntent(
     val selectionId: String,
     val mode: String,
     val remainingMs: Long,
+    val budgetMs: Long = Rules.BUDGET_MS,
 )
 
 data class PolicyReceipt(

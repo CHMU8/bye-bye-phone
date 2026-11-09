@@ -11,5 +11,6 @@ cpSync(`${root}native/android/guard/src/main/res`,`${target}/res`,{recursive:tru
 copyFileSync(`${root}native/android/guard/src/main/AndroidManifest.xml`,`${target}/AndroidManifest.xml`);
 mkdirSync(`${target}/assets`,{recursive:true});
 copyFileSync(`${root}docs/spec/schema-v1.sql`,`${target}/assets/schema-v1.sql`);
+copyFileSync(`${root}docs/spec/migration-v2-durations.sql`,`${target}/assets/migration-v2-durations.sql`);
 copyFileSync(`${root}content/development/bundle.json`,`${target}/assets/bundle.json`);
 console.log('Synced canonical Kotlin sources, manifest and development assets for HBuilderX.');

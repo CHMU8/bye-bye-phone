@@ -10,6 +10,7 @@ kotlin { jvmToolchain(17) }
 dependencies { implementation(project(":core")) }
 val prepareGuardAssets by tasks.registering(Copy::class) {
     from(rootProject.projectDir.resolve("../../docs/spec/schema-v1.sql"))
+    from(rootProject.projectDir.resolve("../../docs/spec/migration-v2-durations.sql"))
     from(rootProject.projectDir.resolve("../../content/development/bundle.json"))
     into(layout.buildDirectory.dir("generated/guard-assets"))
 }

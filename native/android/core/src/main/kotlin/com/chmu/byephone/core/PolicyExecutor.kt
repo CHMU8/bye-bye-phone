@@ -37,9 +37,10 @@ internal class PolicyExecutor(private val core: PolicyCoordinator) {
             attempted.add(op.string("id"))
             val payload = JSONObject(op.string("intent_json"))
             val cycle = op.optionalString("cycle_id")?.let { db.one("SELECT * FROM play_cycle WHERE id=?", it) }
+            val budgetMs = cycle?.long("budget_ms") ?: Rules.BUDGET_MS
             val intent = PolicyIntent(op.string("operation_key"), op.string("kind"), op.string("session_id"), op.optionalString("cycle_id"),
                 op.int("target_generation"), payload.getString("selectionId"), payload.getString("mode"),
-                Rules.BUDGET_MS - ((cycle?.get("observed_used_ms") as? Number)?.toLong() ?: 0))
+                budgetMs - ((cycle?.get("observed_used_ms") as? Number)?.toLong() ?: 0), budgetMs)
             var receipt = try { core.platform.perform(intent) } catch (_: Exception) { PolicyReceipt(false, errorCode = "POLICY_APPLY_FAILED") }
             if (intent.kind == "ARM_MONITOR" && receipt.success && receipt.monitorGeneration != intent.generation)
                 receipt = PolicyReceipt(false, errorCode = "MONITOR_REGISTRATION_FAILED")

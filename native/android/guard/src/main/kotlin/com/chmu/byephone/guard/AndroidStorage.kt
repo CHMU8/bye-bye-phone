@@ -18,13 +18,25 @@ class AndroidDatabase(context: Context) : SqlDatabase {
     init {
         val path=context.getDatabasePath("guard-v1.sqlite"); path.parentFile?.mkdirs()
         database=SQLiteDatabase.openOrCreateDatabase(path,null)
-        database.setForeignKeyConstraintsEnabled(true); database.enableWriteAheadLogging()
-        if(database.version==0) transaction {
-            requireGuard(query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> 'android_metadata'").isEmpty(),"STORAGE_UNAVAILABLE")
-            RuntimeSchema.initialize(this,context.assets.open("schema-v1.sql").bufferedReader().use { it.readText() },System.currentTimeMillis())
-            database.version=1
+        database.enableWriteAheadLogging()
+        val version = database.version
+        requireGuard(version in 0..RuntimeSchema.CURRENT_VERSION, "STORAGE_UNAVAILABLE")
+        if (version < RuntimeSchema.CURRENT_VERSION) {
+            database.setForeignKeyConstraintsEnabled(false)
+            transaction {
+                val now = System.currentTimeMillis()
+                if (version == 0) {
+                    val existing = query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> 'android_metadata'")
+                    requireGuard(existing.isEmpty(), "STORAGE_UNAVAILABLE")
+                    val base = context.assets.open("schema-v1.sql").bufferedReader().use { it.readText() }
+                    RuntimeSchema.initialize(this, base, now)
+                }
+                val migration = context.assets.open("migration-v2-durations.sql").bufferedReader().use { it.readText() }
+                RuntimeSchema.migrateToV2(this, migration, now)
+                database.version = RuntimeSchema.CURRENT_VERSION
+            }
         }
-        requireGuard(database.version==1,"STORAGE_UNAVAILABLE")
+        database.setForeignKeyConstraintsEnabled(true)
     }
     @Synchronized override fun query(sql:String,args:List<Any?>):List<Row> = database.rawQuery(sql,args.map { it?.toString() }.toTypedArray()).use { cursor ->
         val rows=mutableListOf<Row>()
