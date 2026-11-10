@@ -91,7 +91,7 @@ def ui(serial):
     for node in tree.iter('node'):
         text=node.get('text','') or node.get('content-desc','')
         if 'EditText' in node.get('class','') or node.get('password')=='true':text='[输入框]'
-        text=re.sub(r'(?:[A-F0-9]{5}-){7}[A-F0-9]{5}','[恢复码已隐藏]',text)
+        text=re.sub(r'\b(?:(?:[A-F0-9]{5}-){7}[A-F0-9]{5}|[A-Z2-9]{10})\b','[恢复码已隐藏]',text)
         if text or node.get('clickable')=='true':result.append({'text':text,'bounds':node.get('bounds'),'class':node.get('class'),'package':node.get('package'),'clickable':node.get('clickable')=='true','checked':node.get('checked')})
     return result
 

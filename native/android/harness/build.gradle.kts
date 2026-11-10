@@ -6,8 +6,8 @@ android {
         applicationId = "com.chmu.byephone.harness"
         minSdk = 33
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-preview"
+        versionCode = 4
+        versionName = "0.3.1-preview"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { buildConfig = true }

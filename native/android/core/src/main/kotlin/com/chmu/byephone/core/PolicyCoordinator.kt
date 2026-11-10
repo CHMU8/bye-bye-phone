@@ -43,6 +43,10 @@ class PolicyCoordinator(
                         && input.nullableString("sessionId") == store.session()?.string("id"), "STALE_STATE")
                     auth.verify(input.requiredString("password", 128), input.requiredString("action"), store.session()?.string("id"), store.version())
                 }
+                "rotateRecoveryCode" -> db.transaction {
+                    authorize(input, "rotateRecoveryCode")
+                    auth.rotateRecoveryCode()
+                }
                 "reconcile" -> { reconcile(true); obj("reconciled" to true) }
                 else -> throw GuardFailure("INVALID_ARGUMENT")
             }

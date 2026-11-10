@@ -30,8 +30,12 @@ internal object UiInspector {
                         if(elements.length()>512 || view.visibility!=View.VISIBLE)return
                         val rect=Rect();if(!view.getGlobalVisibleRect(rect) || rect.isEmpty)return
                         rect.offset(offsetX,offsetY)
-                        val text=when(view){is EditText->"[输入框]";is TextView->view.text?.toString()?:"";else->view.contentDescription?.toString()?:""}
-                            .replace(Regex("(?:[A-Fa-f0-9]{5}-){7}[A-Fa-f0-9]{5}"),"[恢复码已隐藏]")
+                        val text = when {
+                            view.tag == RECOVERY_CODE_TAG -> "[恢复码已隐藏]"
+                            view is EditText -> "[输入框]"
+                            view is TextView -> view.text?.toString().orEmpty()
+                            else -> view.contentDescription?.toString().orEmpty()
+                        }
                         if(text.isNotEmpty() || view.isClickable)elements.put(obj("path" to path,"text" to text,"hint" to if(view is EditText)view.hint?.toString() else null,
                             "class" to view.javaClass.simpleName,"clickable" to view.isClickable,"enabled" to view.isEnabled,
                             "bounds" to JSONArray(listOf(rect.left,rect.top,rect.right,rect.bottom))))

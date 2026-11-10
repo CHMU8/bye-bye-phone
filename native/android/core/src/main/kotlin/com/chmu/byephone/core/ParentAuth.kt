@@ -7,6 +7,8 @@ import java.util.Base64
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
+private const val RECOVERY_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
 /** Passwords and recovery codes never enter the general command-result or audit tables. */
 class ParentAuth(private val db: SqlDatabase, private val clock: TimeAuthority, private val vault: SecretVault) {
     private val random = SecureRandom()
@@ -14,7 +16,7 @@ class ParentAuth(private val db: SqlDatabase, private val clock: TimeAuthority, 
     private val decoder = Base64.getUrlDecoder()
     private val iterations = 600_000
     private val ticketLifetimeMs = 120_000L
-    private val actions = setOf("saveConfiguration", "startSession", "parentRelease", "endSession", "viewHistory", "exportDiagnostics")
+    private val actions = setOf("saveConfiguration", "startSession", "parentRelease", "endSession", "viewHistory", "exportDiagnostics", "rotateRecoveryCode")
 
     fun isConfigured(): Boolean = db.one("SELECT singleton_id FROM parent_credential WHERE singleton_id=1") != null
     private fun randomBytes(count: Int): ByteArray = ByteArray(count).also(random::nextBytes)
@@ -36,19 +38,29 @@ class ParentAuth(private val db: SqlDatabase, private val clock: TimeAuthority, 
 
     private fun writeCredential(password: String): String {
         val salt = randomBytes(16)
-        val recoverySalt = randomBytes(16)
-        val recovery = randomBytes(20).joinToString("") { "%02X".format(it) }
-        val record = obj(
+        return writeRecoveryCode(obj(
             "version" to 1, "iterations" to iterations,
             "salt" to encoder.encodeToString(salt), "derived" to encoder.encodeToString(derive(password, salt)),
-            "recoverySalt" to encoder.encodeToString(recoverySalt),
-            "recoveryDerived" to encoder.encodeToString(derive(recovery, recoverySalt)),
-        )
+        ))
+    }
+
+    /** Call in the transaction that consumes the parent's scoped rotation ticket. */
+    internal fun rotateRecoveryCode(): JSONObject =
+        obj("recoveryCode" to writeRecoveryCode(record()), "configured" to true)
+
+    private fun writeRecoveryCode(record: JSONObject): String {
+        var recovery: String
+        do {
+            recovery = CharArray(10) { RECOVERY_ALPHABET[random.nextInt(RECOVERY_ALPHABET.length)] }.concatToString()
+        } while (recovery.none(Char::isLetter) || recovery.none(Char::isDigit))
+        val recoverySalt = randomBytes(16)
+        record.put("recoverySalt", encoder.encodeToString(recoverySalt))
+        record.put("recoveryDerived", encoder.encodeToString(derive(recovery, recoverySalt)))
         val protected = vault.seal(record.toString().toByteArray(Charsets.UTF_8))
         db.run("INSERT OR REPLACE INTO parent_credential(singleton_id,protected_record,updated_at_ms) VALUES(1,?,?)", protected, clock.now().wallMs)
         db.run("DELETE FROM parent_action_ticket")
         resetThrottle()
-        return recovery.chunked(5).joinToString("-")
+        return recovery
     }
 
     private fun record(): JSONObject {

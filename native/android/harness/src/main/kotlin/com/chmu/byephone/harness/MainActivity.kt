@@ -31,6 +31,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+internal const val RECOVERY_CODE_TAG = "parent-recovery-code"
+
 /** Product-facing native preview. Native coordinator remains the only source of business truth. */
 class MainActivity : Activity() {
     companion object { @Volatile internal var visibleForTesting:java.lang.ref.WeakReference<MainActivity>?=null }
@@ -469,9 +471,10 @@ class MainActivity : Activity() {
         sheet=d;d.show();d.window?.setLayout(-1,-2);d.window?.setGravity(Gravity.BOTTOM)
         outer.post{val maxHeight=(resources.displayMetrics.heightPixels*.86f).toInt();if(outer.height>maxHeight)d.window?.setLayout(-1,maxHeight)}
     }
-    private fun parent(action:String,title:String,done:(String)->Unit){
+    private fun parent(action:String,title:String,
+        subtitle:String="输入独立的家长密码。验证不会改变当前练习或休息进度。",done:(String)->Unit){
         if(!hasParent){navigate("parent");initializePassword();return}
-        showSheet(title,"输入独立的家长密码。验证不会改变当前练习或休息进度。",true){content,d->
+        showSheet(title,subtitle,true){content,d->
             val pin=input("6 至 12 位管理密码",true,12);content.addView(pin)
             val error=ui.text("",12f,Spring.red).apply{visibility=View.GONE};content.addView(error)
             lateinit var verify:TextView
@@ -508,21 +511,45 @@ class MainActivity : Activity() {
         }
     }
     private fun showRecovery(code:String){
-        showSheet("请离机保存恢复码","恢复码只展示这一次。忘记家长密码时，可用它重新设置。请保存在孩子接触不到的地方。",true){content,d->
+        showSheet("请保存恢复码","这 10 位恢复码只展示一次，忘记家长密码时可用它重设。输入时大小写均可。",true){content,d->
             d.setCancelable(false);d.setCanceledOnTouchOutside(false)
-            content.addView(ui.text(code,17f,Spring.greenDark,true).apply{typeface=Typeface.MONOSPACE;setTextIsSelectable(true);setPadding(dp(16),dp(18),dp(16),dp(18));background=Spring.rounded(Spring.greenLight,dp(16).toFloat())})
+            content.addView(ui.text(code,24f,Spring.greenDark,true).apply {
+                tag = RECOVERY_CODE_TAG
+                typeface = Typeface.MONOSPACE
+                gravity = Gravity.CENTER
+                setTextIsSelectable(true)
+                setPadding(dp(12), dp(18), dp(12), dp(18))
+                background = Spring.rounded(Spring.greenLight, dp(16).toFloat())
+            })
             content.addView(ui.gap(22));content.addView(ui.action("我已离机保存"){d.dismiss();refreshAll()})
         }
     }
     private fun showRecoveryOptions(){
         if(!hasParent){initializePassword();return}
-        showSheet("家长密码与恢复码","已保存的恢复码不会再次显示。若忘记密码，请使用离机保存的恢复码重设，成功后会生成新码。"){content,d->
-            content.addView(ui.action("使用恢复码重设密码",false){d.dismiss();recoverPassword()});content.addView(quietAction("知道了"){d.dismiss()})
+        showSheet("家长密码与恢复码","可以验证家长密码来换码。忘记密码时，可用已保存的恢复码重设。"){content,d->
+            content.addView(ui.action("更换恢复码"){d.dismiss();rotateRecoveryCode()})
+            content.addView(ui.gap(10))
+            content.addView(ui.action("使用恢复码重设密码",false){d.dismiss();recoverPassword()})
+            content.addView(quietAction("知道了"){d.dismiss()})
+        }
+    }
+    private fun rotateRecoveryCode() {
+        if (busy) return
+        parent("rotateRecoveryCode", "更换恢复码", "验证家长密码后生成 10 位新恢复码，旧码随即失效。") { ticket ->
+            busy = true
+            rpc("rotateRecoveryCode", obj("authorizationTicket" to ticket)) { response ->
+                busy = false
+                if (response.optString("code") == "OK") showRecovery(response.getJSONObject("result").getString("recoveryCode"))
+                else render(true)
+            }
         }
     }
     private fun recoverPassword(){
         showSheet("重设家长密码","当前练习和休息进度会保留。成功后，旧恢复码会失效。",true){content,d->
-            val recovery=input("输入离机保存的恢复码");val pin=input("新的 6 至 12 位密码",true,12);val confirm=input("再次输入新密码",true,12);content.addView(recovery);content.addView(pin);content.addView(confirm)
+            val recovery = input("输入离机保存的恢复码").apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+            val pin=input("新的 6 至 12 位密码",true,12);val confirm=input("再次输入新密码",true,12);content.addView(recovery);content.addView(pin);content.addView(confirm)
             val error=ui.text("",12f,Spring.red).apply{visibility=View.GONE};content.addView(error)
             lateinit var submit:TextView
             submit=ui.action("重设并生成新恢复码"){

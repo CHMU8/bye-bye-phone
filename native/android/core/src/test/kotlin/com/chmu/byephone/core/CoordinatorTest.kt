@@ -8,11 +8,14 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.DynamicTest.dynamicTest
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
 import kotlin.test.*
 
 private val root = Path.of(System.getProperty("project.root"))
@@ -228,10 +231,54 @@ class CoordinatorTest {
         repeat(4){assertEquals("PARENT_AUTH_FAILED",wrong().getString("code"))}; assertEquals("PARENT_AUTH_RATE_LIMITED",wrong().getString("code"))
         f.core=PolicyCoordinator(f.db,f.clock,f.bank,f.platform,f.vault,false)
         assertEquals("PARENT_AUTH_RATE_LIMITED",wrong().getString("code")); f.clock.advance(300_000)
-        val newCode=f.ok(f.core.handle("recoverParentSecret",obj("recoveryCode" to f.recoveryCode,"newPassword" to "927461"))).getString("recoveryCode")
+        assertShortRecoveryCode(f.recoveryCode)
+        val newCode=f.ok(f.core.handle("recoverParentSecret",obj("recoveryCode" to f.recoveryCode.lowercase(),"newPassword" to "927461"))).getString("recoveryCode")
+        assertShortRecoveryCode(newCode)
         assertNotEquals(f.recoveryCode,newCode)
         assertEquals("PARENT_AUTH_FAILED",f.core.handle("recoverParentSecret",obj("recoveryCode" to f.recoveryCode,"newPassword" to "927461")).getString("code"))
     }
+    private fun assertShortRecoveryCode(code: String) {
+        assertTrue(code.matches(Regex("[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{10}")))
+        assertTrue(code.any(Char::isLetter) && code.any(Char::isDigit))
+    }
+
+    @Test fun legacyGroupedRecoveryCodeStillResetsPasswordAfterUpgrade() = Fixture().use { f ->
+        val legacy = "0123456789abcdef".repeat(3).take(40)
+        val row = f.db.one("SELECT protected_record FROM parent_credential WHERE singleton_id=1")!!
+        val record = JSONObject(String(f.vault.open(row.bytes("protected_record")), Charsets.UTF_8))
+        val salt = Base64.getUrlDecoder().decode(record.getString("recoverySalt"))
+        val spec = PBEKeySpec(legacy.uppercase().toCharArray(), salt, record.getInt("iterations"), 256)
+        val derived = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
+            finally { spec.clearPassword() }
+        record.put("recoveryDerived", Base64.getUrlEncoder().withoutPadding().encodeToString(derived))
+        f.db.run("UPDATE parent_credential SET protected_record=? WHERE singleton_id=1",
+            f.vault.seal(record.toString().toByteArray(Charsets.UTF_8)))
+
+        val input = obj("recoveryCode" to legacy.chunked(5).joinToString("-"), "newPassword" to "927461")
+        val replacement = f.ok(f.core.handle("recoverParentSecret", input)).getString("recoveryCode")
+        assertShortRecoveryCode(replacement)
+        assertEquals("PARENT_AUTH_FAILED", f.core.handle("recoverParentSecret", input).getString("code"))
+    }
+
+    @Test fun rotateRecoveryCodeUsesScopedTicketWithoutChangingPasswordOrSession() = Fixture().use { f ->
+        val before = f.core.snapshot()
+        val originalReceipts = f.count("command_result")
+        fun rotate(ticket: String?) = f.core.handle("rotateRecoveryCode", obj("authorizationTicket" to ticket))
+
+        assertEquals("PARENT_AUTH_REQUIRED", rotate(null).getString("code"))
+        assertEquals("PARENT_AUTH_REQUIRED", rotate(f.ticket("endSession")).getString("code"))
+        val ticket = f.ticket("rotateRecoveryCode")
+        val code = f.ok(rotate(ticket)).getString("recoveryCode")
+        assertShortRecoveryCode(code)
+        assertNotEquals(f.recoveryCode, code)
+        assertEquals("PARENT_AUTH_REQUIRED", rotate(ticket).getString("code"))
+        assertEquals("PARENT_AUTH_FAILED", f.core.handle("recoverParentSecret",
+            obj("recoveryCode" to f.recoveryCode, "newPassword" to "927461")).getString("code"))
+        f.ticket("endSession")
+        assertEquals(before.toString(), f.core.snapshot().toString())
+        assertEquals(originalReceipts, f.count("command_result"))
+    }
+
     @Test fun outboxReopenNeverCreatesSecondGrant() = Fixture().use { f ->
         f.exam(); f.ok(f.command("parentRelease",obj("authorizationTicket" to f.ticket("parentRelease"))))
         f.platform.fail="RELEASE_RESTRICTION"; f.core.drainPolicyOperations(); assertEquals("ARMING_PLAY",f.core.snapshot().getString("phase"))
